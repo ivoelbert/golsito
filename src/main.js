@@ -1,0 +1,258 @@
+/* main.js — boots the game and runs the state machine: title → onboarding → garage → drive (+ pause). */
+import './style.css';
+import * as THREE from 'three';
+import { PS1 } from './engine/ps1.js';
+import { buildAssets } from './engine/assets.js';
+import { buildCars, CARS } from './engine/cars.js';
+import { buildCity, SPAWN } from './world/city.js';
+import { heightAt, surface } from './world/terrain.js';
+import { ramblaX } from './world/plan.js';
+import { buildGarage, garageLayout } from './world/garage.js';
+import { FreeCam } from './game/freecam.js';
+import { Input } from './game/input.js';
+import { Vehicle } from './game/vehicle.js';
+import { ChaseCam } from './game/camera.js';
+import { Traffic } from './game/traffic.js';
+import { AudioSys } from './audio/audio.js';
+import { Radio } from './audio/radio.js';
+import { HUD } from './ui/hud.js';
+import { Stereo } from './ui/stereo.js';
+import { Dialogue, CrowdTags } from './ui/dialogue.js';
+import { buildCrowds } from './world/people.js';
+import * as UI from './ui/screens.js';
+import { loadProfile, saveProfile } from './profile.js';
+import { makeDebug, flash, recordError } from './game/debug.js';
+
+const $ = (s) => document.querySelector(s);
+const LOOKS = [['mix', 'Your pick'], ['ps2', 'PS2 glow'], ['ps1', 'PS1 raw']];
+
+async function boot() {
+  try {
+    await Promise.race([
+      Promise.all(['40px "Yellowtail"', '40px "Russo One"', '16px "Chakra Petch"'].map((f) => document.fonts.load(f))),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]);
+  } catch { /* fall back to system fonts */ }
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+  buildAssets(); buildCars();
+  let profile = loadProfile();
+  const cfg = { model: profile?.model || 'leone', paint: profile?.paint ?? 0x9b7bff, glow: profile ? profile.glow : 0xff3fb4 };
+  CARS.setPlate(profile?.plate || 'GO 808 LZ');
+
+  const view = new PS1.View($('#game'));
+  const city = buildCity();
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 900);
+  const world = { col: city.col, heightAt, surface };
+  const player = CARS.slot(city.env, cfg); city.scene.add(player.root); city.env.fixed.push(player.light);
+  const vehicle = new Vehicle(player, CARS.SPECS[cfg.model].wb); vehicle.world = world;
+  vehicle.setModel(cfg.model, CARS.SPECS[cfg.model].wb); vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading);
+  const traffic = new Traffic(city, 26);
+  const garage = buildGarage(cfg);
+  const chase = new ChaseCam(camera);
+  const free = new FreeCam(camera, $('#game'));
+  let freeHint = null;
+  const toggleFree = (on) => {
+    if (on) { free.enter(); $('#hud').hidden = true; freeHint = document.createElement('div'); freeHint.className = 'freecam';
+      freeHint.innerHTML = '<b>FREE CAMERA</b>WASD move · click + mouse or arrows look · E / Q up / down · Shift fast · F to drive'; document.body.appendChild(freeHint); }
+    else { free.exit(); freeHint?.remove(); freeHint = null; if (state === 'drive') { $('#hud').hidden = false; chase.snap(vehicle); } }
+  };
+  const audio = new AudioSys(), radio = new Radio(audio);
+  const hud = new HUD($('#hud'));
+  const stereo = new Stereo($('#hud'), audio, radio, profile?.stereo || {}, (st) => save({ stereo: st }));
+  let bounce = 0, dbShown = 0;
+  hud.cash = profile?.cash ?? 500;
+  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'));
+  const crowds = buildCrowds(city.scene, city.env, city.col, {
+    say: (msg) => dialogue.say(msg),
+    pay: (g, amount) => { hud.cash += amount; tags.money(g, amount); audio.coin(); save({ cash: hud.cash }); },
+  });
+  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, hud }; // dev console / headless tests
+  Input.init();
+  $('#loading').remove();
+
+  const defCity = { scene: city.scene, camera, env: city.env, focus: new THREE.Vector3() };
+  const defGarage = { scene: garage.scene, camera: garage.camera, env: garage.env, focus: garage.focus };
+  let state = 'title', screen = null, modal = null, lookIdx = 0, t = 0, last = performance.now();
+
+  const setScreen = (s) => { if (screen) screen.destroy(); screen = s; };
+  const setModal = (m) => { if (modal) modal.destroy(); modal = m; };
+  const applyCar = () => {
+    for (const s of [player, garage.car]) { s.setModel(cfg.model); s.setPaint(cfg.paint); s.setGlow(cfg.glow); }
+    vehicle.setModel(cfg.model, CARS.SPECS[cfg.model].wb); vehicle.sync(0);
+  };
+  const unlockAudio = () => { audio.init(); audio.setVolume(profile?.volume ?? 0.7); radio.start(); stereo.apply(); radio.tune(stereo.st.preset); };
+  // dev links skip the title, so start audio on the first click or key instead
+  const firstGesture = () => { if (!audio.ctx) unlockAudio(); removeEventListener('pointerdown', firstGesture); removeEventListener('keydown', firstGesture); };
+  addEventListener('pointerdown', firstGesture); addEventListener('keydown', firstGesture);
+  const save = (patch) => { profile = { ...(profile || {}), ...patch }; saveProfile(profile); };
+
+  function goTitle() {
+    if (free.on) toggleFree(false);
+    state = 'title'; setModal(null); $('#hud').hidden = true; audio.horn(false);
+    setScreen(UI.title({ profile, onPress: unlockAudio, onContinue: () => { applyCar(); goDrive(); }, onNew: goOnboard }));
+  }
+  function goOnboard() {
+    state = 'onboard';
+    setScreen(UI.onboard({
+      profile, audio,
+      onDone: (d) => {
+        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false });
+        CARS.setPlate(d.plate); player.refresh(); garage.car.refresh(); goGarage('new');
+      },
+    }));
+  }
+  function goGarage(from) {
+    if (free.on) toggleFree(false);
+    state = 'garage'; setModal(null); $('#hud').hidden = true; audio.horn(false);
+    setScreen(UI.garage({
+      cfg, onChange: applyCar, onDrag: garage.drag,
+      doneLabel: from === 'pause' ? 'Back to the street ↵' : 'Hit the street ↵',
+      onDone: () => { save({ model: cfg.model, paint: cfg.paint, glow: cfg.glow }); goDrive(); },
+    }));
+  }
+  function goDrive() {
+    state = 'drive'; setScreen(null); $('#hud').hidden = false;
+    chase.snap(vehicle);
+    if (!profile?.seenControls) showControls(true);
+
+  }
+  function showControls(first) {
+    setModal(UI.controls({
+      name: first ? profile?.name : null,
+      onClose: () => { setModal(null); Input.consume('Escape', 'Enter'); if (first) save({ seenControls: true }); else openPause(); },
+    }));
+  }
+  function openPause() {
+    audio.horn(false);
+    setModal(UI.pause({
+      lookName: LOOKS[lookIdx][1], volume: audio.volume,
+      onResume: () => { setModal(null); Input.consume('Escape'); },
+      onGarage: () => goGarage('pause'),
+      onLook: () => {
+        lookIdx = (lookIdx + 1) % LOOKS.length; const was = PS1.S.filter;
+        Object.assign(PS1.S, PS1.PRESETS[LOOKS[lookIdx][0]]); if (PS1.S.filter !== was) PS1.refilter();
+        document.body.classList.toggle('crt-on', !!PS1.S.crt); return LOOKS[lookIdx][1];
+      },
+      onControls: () => showControls(false),
+      onFree: () => { setModal(null); toggleFree(true); },
+      onTitle: goTitle,
+      onVolume: (v) => { audio.setVolume(v); save({ volume: v }); },
+    }));
+  }
+
+  const fwd = new THREE.Vector3();
+  const STATS_ON = new URLSearchParams(location.search).has('stats'); let statT = 0;
+  if (STATS_ON) setTimeout(() => { // what is the scene made of? (visible from the current camera)
+    const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const by = {}; let n = 0;
+    city.scene.traverse((o) => { if (!(o.isMesh || o.isPoints || o.isSprite) || !o.visible) return; if (o.isMesh && o.frustumCulled && o.geometry.boundingSphere === null) o.geometry.computeBoundingSphere();
+      if (o.frustumCulled && o.isMesh && !fr.intersectsObject(o)) return; n++;
+      const mats = Array.isArray(o.material) ? o.material : [o.material]; for (const mt of mats) { const k = (o.isSprite ? 'sprite:' : o.isPoints ? 'points:' : '') + (mt.userData.key || mt.type); by[k] = (by[k] || 0) + (Array.isArray(o.material) ? 1 : 1); } });
+    console.log('[stats] objects in view ' + n + ' :: ' + Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 22).map(([k, v]) => k + '=' + v).join(' | '));
+  }, 1500);
+  let lastErr = '', lastRaw = performance.now();
+  // B = copy a bug report (repro links + state) to the clipboard
+  const dbg = makeDebug(() => ({ state, sub: modal ? 'menu open' : free.on ? 'free camera' : '', vehicle, camera: state === 'garage' ? garage.camera : camera,
+    chase, free, view, cfg, traffic, radio, audio, hud, col: city.col, crowds, stereo }));
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyB' || e.repeat || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
+    const text = dbg.report(); console.log(text);
+    const fallback = () => {
+      const box = document.createElement('div'); box.className = 'debug-box';
+      box.innerHTML = '<p>Couldn\'t reach the clipboard. Copy this (it\'s selected) and paste it in chat:</p><textarea readonly></textarea><button>Close</button>';
+      document.body.appendChild(box); const ta = box.querySelector('textarea'); ta.value = text; ta.focus(); ta.select();
+      box.querySelector('button').onclick = () => box.remove();
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => flash('Debug info copied · paste it in chat'), fallback); else fallback();
+  });
+  if (new URLSearchParams(location.search).has('debugdump')) setTimeout(() => console.log(dbg.report().replace(/\n/g, ' ⏎ ')), 4000); // dev: log a report
+  function frame(now) {
+    requestAnimationFrame(frame); // schedule first, so one bad frame can never stop the game loop
+    dbg.frame(now - lastRaw); lastRaw = now;
+    try { step(now); } catch (err) { const msg = String(err && err.stack || err); if (msg !== lastErr) { lastErr = msg; console.error(err); recordError(err); } Input.endFrame(); }
+  }
+  function step(now) {
+    // rAF timestamps can be slightly earlier than performance.now(): never let time run backwards
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
+    const driving = state === 'drive' && !modal && !free.on;
+    if (state === 'drive' && !modal && free.on) {
+      free.update(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
+      crowds.update(t, dt, vehicle, stereo.rating(), radio.station.bpm, camera); dialogue.update(dt);
+      if (Input.hit('KeyF', 'Escape')) toggleFree(false);
+    } else if (driving) {
+      const inp = Input.drive();
+      let rem = dt;
+      while (rem > 1e-4) { const h = Math.min(rem, 1 / 60); vehicle.update(h, inp, world, traffic.shapes()); rem -= h; }
+      if (vehicle.impact > 2.5) { audio.crash(vehicle.impact); chase.bump(Math.min(0.8, vehicle.impact / 14)); }
+      if (vehicle.landed > 3) { audio.crash(vehicle.landed * 0.7); chase.bump(Math.min(0.6, vehicle.landed / 16)); }
+      vehicle.impact = 0; vehicle.landed = 0;
+      if (traffic.update(dt, vehicle, t)) audio.beep(415, 0.25, 0.05);
+      chase.update(dt, vehicle);
+      audio.engine(vehicle.rpm, inp.throttle); audio.skid(vehicle.slip);
+      audio.horn(Input.down('KeyH'));
+      if (Input.hit('KeyC')) { chase.cycle(); hud.toast('Camera: ' + chase.modeName, 1.2); }
+      if (Input.hit('KeyQ')) stereo.external(-1);
+      if (Input.hit('KeyE')) stereo.external(1);
+      if (Input.hit('KeyR')) { vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); }
+      if (Input.hit('Escape')) openPause();
+      if (Input.hit('KeyF')) toggleFree(true);
+      const rating = stereo.rating(), lvl = audio.level();
+      const target = rating.db > 0 ? rating.db + (Math.min(1, lvl * 5) - 0.5) * 2.5 : 0;
+      dbShown += (target - dbShown) * Math.min(1, dt * 8);
+      hud.update(dt, vehicle, dbShown < 1 ? 0 : dbShown);
+      crowds.update(t, dt, vehicle, rating, radio.station.bpm, camera);
+      dialogue.update(dt); tags.update(crowds.groups, camera, t);
+      stereo.update(dt, hud.el.clock.textContent);
+      // the car feels the bass: body bounce on kicks, underglow pulse, shake when the stereo clips
+      const b = audio.bass(), kick = Math.max(0, b - 0.42) * (stereo.st.mute ? 0 : 1);
+      // placeholder: a subtle bounce for now (the full bass-reaction system gets redesigned later)
+      bounce += (kick * 0.025 - bounce) * Math.min(1, dt * (kick * 0.025 > bounce ? 30 : 9));
+      player.tilt.position.y = bounce; player.tilt.rotation.x -= bounce * 0.1;
+      if (player.glow.visible) player.glow.material.uniforms.uBoost.value = 1.5 + b * 1.6;
+      if ((stereo.clipLevelNow || 0) > 1.05) chase.bump(Math.min(0.05, ((stereo.clipLevelNow || 0) - 1) * 0.06));
+    } else {
+      audio.engine(900, 0, state === 'drive'); audio.skid(0);
+      if (state === 'title' || state === 'onboard') {
+        traffic.update(dt, null, t);
+        crowds.update(t, dt, null, { db: 0, kind: 'silent' }, 100, camera);
+        const z = 200 - ((t * 6) % 480), x = ramblaX(z);
+        camera.position.set(x + 4, heightAt(x, z) + 7.5, z); camera.lookAt(ramblaX(z - 40) - 2, heightAt(x, z) + 4.5, z - 40);
+        if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
+      }
+    }
+    if (state !== 'drive' || !modal) t += dt;
+    if (state === 'garage') {
+      const L = garageLayout(); garage.setScreenX(L.carX / innerWidth); screen?.layout?.(L);
+      garage.update(t, dt); view.render(defGarage);
+    }
+    else {
+      camera.getWorldDirection(fwd);
+      defCity.focus.copy(camera.position).addScaledVector(fwd, 18);
+      city.update(t, dt, camera);
+      view.render(defCity);
+    }
+    Input.endFrame();
+    if (STATS_ON && (++statT < 6 || statT % 20 === 0)) { const i = view.stats; console.log(`[stats] calls=${i.calls} tris=${i.tris} frame=${(dt * 1000).toFixed(1)}ms`); }
+  }
+  // Dev shortcut: ?state=onboard | garage | drive (skips the title). ?auto=1 holds the gas.
+  const params = new URLSearchParams(location.search), jump = params.get('state');
+  if (params.get('auto')) Input.drive = () => ({ throttle: 1, brake: 0, steer: Math.sin(t * 0.6) > 0.7 ? 1 : 0, handbrake: false });
+  if (jump && !profile) save({ name: 'Tester', plate: 'GO 808 LZ', volume: 0.7, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: jump === 'drive' });
+  const at = params.get('at'); // ?at=x,z,headingDegrees — drop the car anywhere (dev)
+  if (at) { const [x, z, hd] = at.split(',').map(Number); vehicle.place(x, z, ((hd || 0) * Math.PI) / 180); }
+  const volQ = params.get('vol'); // ?vol=40&eq=MEGA BASS&loud=1 — preset the stereo (dev)
+  if (volQ) { stereo.st.vol = +volQ; if (params.get('eq')) stereo.st.eq = params.get('eq'); stereo.st.loud = params.get('loud') === '1'; stereo.apply(); }
+  if (jump === 'drive') { applyCar(); goDrive(); }
+  else if (jump === 'garage') goGarage('new');
+  else if (jump === 'onboard') goOnboard();
+  else goTitle();
+  const camQ = params.get('cam'); // ?cam=x,y,z,yawDeg,pitchDeg — start in the free camera (dev / screenshots)
+  if (camQ && state === 'drive') { const [x, y, z, yw, pt] = camQ.split(',').map(Number); toggleFree(true); camera.position.set(x, y, z); free.yaw = (yw * Math.PI) / 180; free.pitch = (pt * Math.PI) / 180; }
+  requestAnimationFrame(frame);
+}
+
+boot().catch((err) => {
+  console.error(err);
+  const l = $('#loading'); if (l) l.innerHTML = `<div class="logo">Golsito</div><div>Something broke while loading: ${String(err.message || err)}</div>`;
+});
