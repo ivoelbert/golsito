@@ -19,8 +19,6 @@ export const EQ_PRESETS = {
   BAILANTA: { bass: 11, mid: 5, treble: 6 },
   'DESTRUCCIÓN': { bass: 16, mid: 7, treble: 9 },
 };
-// how much louder each EQ makes the system (game dB, on top of the knob)
-export const EQ_BONUS = { FLAT: 0, POP: 0.5, ROCK: 1, 'MEGA BASS': 3, BAILANTA: 3.5, 'DESTRUCCIÓN': 4.5 };
 
 export class AudioSys {
   constructor() { this.ctx = null; this.volume = 0.7; this.levelSmoothed = 0; }

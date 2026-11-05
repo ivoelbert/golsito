@@ -194,7 +194,7 @@ export function presetBuild(m) {
   return b;
 }
 
-/* ---------- the milestones, in watts (open trunk, knob maxed, MEGA BASS + LOUD, parked within 7 m) ---------- */
+/* ---------- the milestones, in watts (open trunk, knob maxed, parked within 7 m) ---------- */
 // MILESTONE_W[k] = how loud the recommended build is after milestone k. Crowds' needs are placed between these.
 export const MILESTONE_W = [0, 1, 2, 3, 4, 5, 6, 7].map((m) => power(presetBuild(m)).open);
 export const MAX_W = MILESTONE_W[7];

@@ -200,9 +200,15 @@ kbd { font-family: var(--f-hud); font-size: 12px; background: #2a1c44; border: 1
 #hud .ctag.ok i, #hud .ctag.dance i { color: #9dffaa; }
 #hud .ctag.dance b { border-color: #8dff9a; background: #1f5a2a; color: #fff; animation: tagpulse .45s ease-in-out infinite alternate; }
 #hud .ctag.paid { opacity: .75; }
+#hud .ctag em { font-style: normal; font-family: var(--f-body); font-weight: 700; font-size: 1.75vh; color: #ffd23f; text-shadow: 0 1px 0 #000, 0 0 .6vh #000; }
+#hud .ctag em:empty { display: none; }
+#hud .ctag.tip b { border-color: #ffd23f; background: #5a4410; color: #fff3c4; animation: tagpulse .45s ease-in-out infinite alternate; }
+#hud .ctag.tip i { color: #ffe27a; }
+#hud .ctag.tip u { background: linear-gradient(90deg, #ffd23f var(--p, 0%), #ffffff26 var(--p, 0%)); }
 @keyframes tagpulse { to { transform: scale(1.12); } }
 /* money */
 #hud .money { position: absolute; transform: translate(-50%, -100%); font-size: 4vh; color: var(--lime); pointer-events: none; animation: money 1.5s ease-out forwards; }
+#hud .money.tip { font-size: 3.2vh; color: #ffd23f; }
 @keyframes money { 0% { opacity: 0; margin-top: 0; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -9vh; } }
 
 /* head unit faceplates */

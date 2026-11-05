@@ -61,7 +61,7 @@ export const rewardFor = (w) => niceMoney(30 * (w / 5) ** 0.6);
 export const DIFFICULTY = {
   easy: { name: 'Easy', u: [0.55, 1.35], blurb: 'Crowds are easy to please. A decent volume does it, some dance one upgrade early.' },
   normal: { name: 'Normal', u: [0.15, 0.8], blurb: 'Each upgrade wins over the next crowds. The pickiest want it maxed out.' },
-  hard: { name: 'Hard', u: [0.03, 0.35], blurb: 'Every crowd wants it maxed: knob all the way, MEGA BASS, trunk open, parked right next to them.' },
+  hard: { name: 'Hard', u: [0.03, 0.35], blurb: 'Every crowd wants it maxed: knob all the way, trunk open, parked right next to them.' },
 };
 const floorNice = (x) => { const p = 10 ** (Math.floor(Math.log10(x)) - 1); return Math.floor(x / p) * p; };
 const band = (K) => (K.range ? [K.range[1], K.range[0]] : [MILESTONE_W[K.tier], MILESTONE_W[K.tier - 1]]); // [top, bottom]
@@ -70,6 +70,7 @@ export function needFor(K, j, n, diff = 'normal') {
   return Math.max(1, floorNice(Math.min(top * (bot / top) ** u, top * 0.97)));
 }
 export const REVISIT = 0.25; // fans you've already won over tip 25% when you come back (after the cooldown)
+export const TIPS = 3, TIP_EVERY = 4, TIP_SHARE = 0.1; // after the first payout: 3 tips of 10%, one every 4 s while you keep it up
 
 export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal') {
   const A = ASSETS, rnd = A.rng(4321), groups = [], people = [];
@@ -188,7 +189,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
      You have to be parked close (HEAR m), no matter how loud you are. Loud enough for START s → they start dancing (silently).
      Keep it up for HYPE s (the bar on their tag) → they cheer, talk and pay; stay longer for a few tips.
      Too quiet → after a few seconds they tell you off. Cut the music or drive off mid-dance → they complain, the hype drains. */
-  const HEAR = 16, START = 1, HYPE = 6, TIP_EVERY = 4, COOLDOWN = 240;
+  const HEAR = 16, START = 1, HYPE = 6, COOLDOWN = 240;
   const say = (g, type) => {
     const pool = LINES[type]; let line = pick(Math.random, pool); if (pool.length > 1) while (line === g.lastLine) line = pick(Math.random, pool);
     g.lastLine = line; const p = pick(Math.random, g.members);
@@ -199,8 +200,8 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     g.done = true; g.cheer = 1.4;
     if (t <= g.paidUntil) { say(g, 'again'); return; }
     g.paidUntil = t + COOLDOWN;
-    if (!hooks.isFan(g.id)) { hooks.fan(g.id); g.tips = 3; g.tipT = TIP_EVERY; hooks.pay(g, g.reward); say(g, 'accept'); }
-    else { g.tips = 0; hooks.pay(g, niceMoney(g.reward * REVISIT)); say(g, 'fan'); }
+    if (!hooks.isFan(g.id)) { hooks.fan(g.id); g.tips = TIPS; g.tipT = TIP_EVERY; hooks.pay(g, g.reward, 'reward'); say(g, 'accept'); }
+    else { g.tips = 0; hooks.pay(g, niceMoney(g.reward * REVISIT), 'fan'); say(g, 'fan'); }
   };
   const stopDancing = (g, line) => { g.state = g.inRange ? 'listen' : 'idle'; g.done = false; g.meh = 1.2; g.saidLow = true; if (line) say(g, line); };
   const api = {
@@ -224,7 +225,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
         if (g.state === 'dance') {
           if (loudEnough) {
             if (!g.done) { g.hype += dt; if (g.hype >= HYPE) payout(g, t); }
-            else if (g.tips > 0 && t < g.paidUntil && (g.tipT -= dt) < 0) { g.tips--; g.tipT = TIP_EVERY; hooks.pay(g, niceMoney(g.reward * 0.1)); }
+            else if (g.tips > 0 && t < g.paidUntil && (g.tipT -= dt) < 0) { g.tips--; g.tipT = TIP_EVERY; hooks.pay(g, niceMoney(g.reward * TIP_SHARE), 'tip'); }
           } else {
             g.hype = Math.max(0, g.hype - dt * 0.5);
             if (!inRange && g.away > 1) stopDancing(g, !g.done && g.hype > 1.5 ? 'leave' : null);

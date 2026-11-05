@@ -1,7 +1,6 @@
 /* stereo.js — the head unit pinned under the car: a 2000s single-DIN. Which one depends on what you bought
    (CD-2000 blue LCD → MP3-9000 red LCD → pirate DSP-666 green LCD).
    Point and click: grab and turn the volume knob (or scroll), buttons for source / tracks / EQ / loudness / trunk, presets 1–6. */
-import { EQ_BONUS } from '../audio/audio.js';
 import { PRESET_FREQS } from '../audio/radio.js';
 import { PARTS } from '../game/parts.js';
 
@@ -111,14 +110,18 @@ export class Stereo {
     else { this.st.src = 'FM'; this.preset(this.st.preset); }
   }
   // How loud the system is: watts for players (what crowds compare against), dB as the internal math.
-  // The knob scales your whole build: max volume + MEGA BASS + LOUD = everything it's got (better EQs on better units go a bit past that).
+  // Only the knob and the trunk count: knob all the way = everything the build has (EQ and LOUD just change how it sounds).
   rating() {
     const st = this.st, u = this.unit;
     if (st.mute || st.vol <= 0 || st.src !== 'FM') return { db: 0, watts: 0, kind: st.mute ? 'mute' : 'silent' };
-    let rel = 20 * Math.log10(Math.min(st.vol, u.cleanVol) / u.cleanVol) + (Math.max(0, st.vol - u.cleanVol) / (u.maxVol - u.cleanVol)) * 4.5;
-    rel += (EQ_BONUS[st.eq] || 0) + (st.loud ? (st.vol < 20 ? 2 : 0.5) : 0) - 8;
+    const rel = 20 * Math.log10(Math.min(st.vol, u.cleanVol) / u.cleanVol) + (Math.max(0, st.vol - u.cleanVol) / (u.maxVol - u.cleanVol) - 1) * 4.5;
     const watts = (this.trunkOpen ? this.power.open : this.power.closed) * 10 ** (rel / 10);
     return { db: 120 + 10 * Math.log10(watts / 200), watts, kind: this.r.station.static ? 'static' : 'music' };
+  }
+  // what you could do from here (for the hints on the crowd tags): now, now with the trunk open, knob maxed, knob maxed + trunk open
+  reach() {
+    const r = this.rating(), pw = this.power, open = pw.hasTrunk && !this.trunkOpen ? pw.open / pw.closed : 1, knob = this.trunkOpen ? pw.open : pw.closed;
+    return { kind: this.st.src !== 'FM' ? 'cd' : r.kind, now: r.watts, nowOpen: r.watts * open, knob, all: pw.hasTrunk ? pw.open : pw.closed, volMax: this.st.vol >= this.unit.maxVol, canOpen: open > 1 };
   }
   // keyboard Q/E still work: keep the LCD in sync
   external(d) { this.step(d); }

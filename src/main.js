@@ -18,7 +18,7 @@ import { Radio } from './audio/radio.js';
 import { HUD } from './ui/hud.js';
 import { Stereo } from './ui/stereo.js';
 import { Dialogue, CrowdTags } from './ui/dialogue.js';
-import { buildCrowds, DIFFICULTY } from './world/people.js';
+import { buildCrowds, DIFFICULTY, TIPS } from './world/people.js';
 import * as UI from './ui/screens.js';
 import { loadProfile, saveProfile } from './profile.js';
 import { makeDebug, flash, recordError } from './game/debug.js';
@@ -105,7 +105,10 @@ async function boot() {
   if (import.meta.env.DEV && DIFFICULTY[params0.get('diff')]) diff = params0.get('diff'); // ?diff=easy|normal|hard (dev)
   const crowds = buildCrowds(city.scene, city.env, city.col, {
     say: (msg) => dialogue.say(msg),
-    pay: (g, amount) => { hud.cash += amount; run.earned += amount; tags.money(g, amount); audio.coin(); refreshGoal(); saveProg(); },
+    pay: (g, amount, kind) => {
+      hud.cash += amount; run.earned += amount; tags.money(g, amount, kind); audio.coin(); refreshGoal(); saveProg();
+      if (kind === 'reward' && !profile?.sawTips) { save({ sawTips: true }); hud.toast(`Paid! Keep the music going: they'll tip you ${TIPS} more times`, 4.5); }
+    },
     isFan: (id) => fans.has(id),
     fan: (id) => { fans.add(id); },
   }, city.shops.sites.map((s) => [s.px, s.pz, 10]), diff);
@@ -312,7 +315,7 @@ async function boot() {
       crowds.update(t, dt, vehicle, rating, radio.station.bpm, camera);
       const volOk = stereo.st.vol >= stereo.unit.maxVol, trunkOk = trunk.open && trunk.amt > 0.9, playing = rating.kind === 'music';
       finale.drive(dt, { loudest: isLoudest(build), done: city30.filter((g) => fans.has(g.id)).length, total, volOk, trunkOk, playing, maxed: volOk && trunkOk && playing, maxVol: stereo.unit.maxVol });
-      dialogue.update(dt); tags.update(crowds.groups, camera, t);
+      dialogue.update(dt); tags.update(crowds.groups, camera, t, stereo.reach());
       stereo.update(dt, hud.el.clock.textContent);
       // the car feels the bass: body bounce on kicks, underglow pulse, shake when the stereo clips
       const b = audio.bass(), kick = Math.max(0, b - 0.42) * (stereo.st.mute ? 0 : 1);
