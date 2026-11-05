@@ -17,6 +17,7 @@ npm run build    # production build in dist/
 | Param | What it does |
 |---|---|
 | `?state=onboard` / `garage` / `drive` | Skip the title and jump straight to a screen (creates a test profile if you have none) |
+| `?debug` | Turns on the debug keys: B (copy a debug report) and F (free camera, also in the pause menu) |
 | `?stats` | Logs draw calls, triangles and frame time to the console |
 | `?auto=1` | Holds the gas (handy for testing) |
 | `?at=x,z,heading` | Drops the car at a spot, heading in degrees (0 = north). Try `?state=drive&at=-60,-232,-90` (Barrio Color) or `?state=drive&at=470,-40,90` (El Mirador) |
@@ -48,8 +49,8 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |
 | C | Camera (chase / far / bumper) |
-| F | Free camera: WASD move, click + mouse (or arrows) look, E / Q up and down, Shift fast, F to go back |
-| B | Copy a debug report to the clipboard (repro links, car/camera state, render stats, recent errors). Paste it in chat |
+| F | *(with `?debug`)* Free camera: WASD move, click + mouse (or arrows) look, E / Q up and down, Shift fast, F to go back |
+| B | *(with `?debug`)* Copy a debug report to the clipboard (repro links, car/camera state, render stats, recent errors). Paste it in chat |
 | R | Back to Ocean Drive |
 | Esc | Pause |
 

@@ -11,8 +11,6 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--text); font-family: var(--f-body); }
 #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
-#crt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: repeating-linear-gradient(to bottom, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); }
-body.crt-on #crt { opacity: 1; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 .screen { position: absolute; inset: 0; pointer-events: auto; animation: in .25s ease-out both; }
 .screen.out { animation: out .25s ease-in both; pointer-events: none; }

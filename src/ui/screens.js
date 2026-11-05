@@ -148,7 +148,7 @@ export function garage({ cfg, onChange, onDone, onDrag, doneLabel = 'Hit the str
   return s;
 }
 
-export function pause({ lookName, diffName, volume, onResume, onGarage, onTrunk, onLook, onDifficulty, onControls, onFree, onTitle, onVolume }) {
+export function pause({ diffName, volume, debug, onResume, onGarage, onTrunk, onDifficulty, onControls, onFree, onTitle, onVolume }) {
   const s = mount(`
     <div class="card small">
       <h2>Paused</h2>
@@ -156,9 +156,8 @@ export function pause({ lookName, diffName, volume, onResume, onGarage, onTrunk,
         <button id="p-res">Resume</button>
         <button id="p-trunk">Trunk layout</button>
         <button id="p-gar">Garage (car &amp; paint)</button>
-        <button id="p-look">Look: <b>${lookName}</b></button>
         <button id="p-diff">Difficulty: <b>${diffName}</b></button>
-        <button id="p-free">Free camera</button>
+        ${debug ? '<button id="p-free">Free camera</button>' : ''}
         <button id="p-ctl">Controls</button>
         <button id="p-title">Quit to title</button>
       </div>
@@ -168,10 +167,9 @@ export function pause({ lookName, diffName, volume, onResume, onGarage, onTrunk,
   s.q('#p-res').addEventListener('click', onResume);
   s.q('#p-gar').addEventListener('click', onGarage);
   s.q('#p-trunk').addEventListener('click', onTrunk);
-  s.q('#p-look').addEventListener('click', () => { s.q('#p-look b').textContent = onLook(); });
   s.q('#p-diff').addEventListener('click', () => { s.q('#p-diff b').textContent = onDifficulty(); });
   s.q('#p-ctl').addEventListener('click', onControls);
-  s.q('#p-free').addEventListener('click', onFree);
+  s.q('#p-free')?.addEventListener('click', onFree);
   s.q('#p-title').addEventListener('click', onTitle);
   s.q('#p-vol').addEventListener('input', (e) => onVolume(+e.target.value));
   s.onKey((e) => { if (e.code === 'Escape') { e.preventDefault(); onResume(); } });
@@ -180,14 +178,14 @@ export function pause({ lookName, diffName, volume, onResume, onGarage, onTrunk,
   return s;
 }
 
-export function controls({ name, onClose }) {
+export function controls({ name, debug, onClose }) {
   const k = (keys, what) => `<div class="k"><span>${keys.map((x) => `<kbd>${x}</kbd>`).join('')}</span><em>${what}</em></div>`;
   const s = mount(`
     <div class="card small">
       ${name ? `<div class="steps"><span>1 · Driver</span><span>2 · Ride</span><b>3 · Street</b></div><h2>Welcome to the street, ${esc(name)}</h2>` : '<h2>Controls</h2>'}
       <div class="keys">
         ${k(['W', '↑'], 'Gas')}${k(['S', '↓'], 'Brake / reverse')}${k(['A', 'D'], 'Steer')}${k(['Space'], 'Handbrake (drift)')}
-        ${k(['Q', 'E'], 'Radio preset')}${k(['T'], 'Open / close trunk (parked)')}${k(['Enter'], 'Enter a shop (on its pad)')}${k(['H'], 'Horn')}${k(['C'], 'Camera')}${k(['F'], 'Free camera')}${k(['B'], 'Copy debug info')}${k(['R'], 'Back to Ocean Drive')}${k(['Esc'], 'Pause')}
+        ${k(['Q', 'E'], 'Radio preset')}${k(['T'], 'Open / close trunk (parked)')}${k(['Enter'], 'Enter a shop (on its pad)')}${k(['H'], 'Horn')}${k(['C'], 'Camera')}${debug ? k(['F'], 'Free camera') + k(['B'], 'Copy debug info') : ''}${k(['R'], 'Back to Ocean Drive')}${k(['Esc'], 'Pause')}
       </div>
       <p class="p">The stereo under your car is point and click: <b class="cy">drag or scroll the knob</b> for volume (click it to mute), and try <b class="pk">EQ → MEGA BASS</b>. Past volume 30 it starts to clip.</p>
       <p class="p">Everyone here loves loud bass. Park next to a crowd with your music loud enough and they'll dance, then pay. Spend it on gear: the <b class="cy">cyan</b> shop by the fountain sells speakers, subs and amps, the <b class="pk">pink</b> one in Barrio Color builds trunks, the <b class="yl">yellow</b> one at the port sells batteries. Rumor says there's a <b style="color:#9bff6a">green</b> one behind the containers. The hint under your cash says what to buy next.</p>

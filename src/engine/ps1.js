@@ -10,13 +10,8 @@ const PS1_ = {};
 {
   const MAXL = 12; // per-vertex point lights per scene
 
-  // Live "look dial". Every View reads from this each frame.
-  const S = { lines: 480, jitter: 0, affine: 0, bloom: 1.15, bits: 6, dither: 1, fog: 1.05, filter: 'nearest', crt: 0 };
-  const PRESETS = {
-    ps1: { lines: 240, jitter: 1.5, affine: 1, bloom: 0.35, bits: 5, dither: 1, fog: 0.75, filter: 'nearest', crt: 0 },
-    mix: { lines: 480, jitter: 0, affine: 0, bloom: 1.15, bits: 6, dither: 1, fog: 1.05, filter: 'nearest', crt: 0 },
-    ps2: { lines: 448, jitter: 0, affine: 0, bloom: 1.25, bits: 6, dither: 1, fog: 1.3, filter: 'linear', crt: 1 },
-  };
+  // The look (the moodboard pick). Every View reads from this each frame.
+  const S = { lines: 480, jitter: 0, affine: 0, bloom: 1.15, bits: 6, dither: 1, fog: 1.05, filter: 'nearest' };
 
   /* ---------- textures ---------- */
   const textures = [];
@@ -288,6 +283,6 @@ const PS1_ = {};
     }
   }
 
-  Object.assign(PS1_, { S, PRESETS, MAXL, tex, refilter, textures, env, mat, variant, updateLights, View });
+  Object.assign(PS1_, { S, MAXL, tex, refilter, textures, env, mat, variant, updateLights, View });
 }
 export const PS1 = PS1_;

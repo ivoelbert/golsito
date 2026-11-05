@@ -29,7 +29,7 @@ import { openShop } from './ui/shop.js';
 import { drawWall } from './ui/trunk.js';
 
 const $ = (s) => document.querySelector(s);
-const LOOKS = [['mix', 'Your pick'], ['ps2', 'PS2 glow'], ['ps1', 'PS1 raw']];
+const DEBUG = new URLSearchParams(location.search).has('debug'); // ?debug: B (debug report) and F (free camera)
 
 async function boot() {
   try {
@@ -138,7 +138,7 @@ async function boot() {
 
   const defCity = { scene: city.scene, camera, env: city.env, focus: new THREE.Vector3() };
   const defGarage = { scene: garage.scene, camera: garage.camera, env: garage.env, focus: garage.focus };
-  let state = 'title', screen = null, modal = null, lookIdx = 0, t = 0, last = performance.now();
+  let state = 'title', screen = null, modal = null, t = 0, last = performance.now();
 
   const setScreen = (s) => { if (screen) screen.destroy(); screen = s; };
   const setModal = (m) => { if (modal) modal.destroy(); modal = m; };
@@ -185,22 +185,17 @@ async function boot() {
   }
   function showControls(first) {
     setModal(UI.controls({
-      name: first ? profile?.name : null,
+      name: first ? profile?.name : null, debug: DEBUG,
       onClose: () => { setModal(null); Input.consume('Escape', 'Enter'); if (first) save({ seenControls: true }); else openPause(); },
     }));
   }
   function openPause() {
     audio.horn(false);
     setModal(UI.pause({
-      lookName: LOOKS[lookIdx][1], diffName: DIFFICULTY[diff].name, volume: audio.volume,
+      diffName: DIFFICULTY[diff].name, volume: audio.volume, debug: DEBUG,
       onResume: () => { setModal(null); Input.consume('Escape'); },
       onGarage: () => goGarage('pause'),
       onTrunk: () => openShopUI(null),
-      onLook: () => {
-        lookIdx = (lookIdx + 1) % LOOKS.length; const was = PS1.S.filter;
-        Object.assign(PS1.S, PS1.PRESETS[LOOKS[lookIdx][0]]); if (PS1.S.filter !== was) PS1.refilter();
-        document.body.classList.toggle('crt-on', !!PS1.S.crt); return LOOKS[lookIdx][1];
-      },
       onDifficulty: () => {
         const ids = Object.keys(DIFFICULTY); diff = ids[(ids.indexOf(diff) + 1) % ids.length]; crowds.setDifficulty(diff); save({ difficulty: diff });
         hud.toast(`${DIFFICULTY[diff].name}: ${DIFFICULTY[diff].blurb}`, 3.5); return DIFFICULTY[diff].name;
@@ -251,7 +246,7 @@ async function boot() {
   const dbg = makeDebug(() => ({ state, sub: modal ? 'menu open' : free.on ? 'free camera' : '', vehicle, camera: state === 'garage' ? garage.camera : camera,
     chase, free, view, cfg, traffic, radio, audio, hud, col: city.col, crowds, stereo, build, pw, trunk, finale, diff, fans }));
   addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyB' || e.repeat || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
+    if (!DEBUG || e.code !== 'KeyB' || e.repeat || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
     const text = dbg.report(); console.log(text);
     const fallback = () => {
       const box = document.createElement('div'); box.className = 'debug-box';
@@ -296,7 +291,7 @@ async function boot() {
       if (Input.hit('KeyE')) stereo.external(1);
       if (Input.hit('KeyR')) { vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); }
       if (Input.hit('Escape')) openPause();
-      if (Input.hit('KeyF')) toggleFree(true);
+      if (DEBUG && Input.hit('KeyF')) toggleFree(true);
       if (Input.hit('KeyT')) toggleTrunk();
       // the trunk: driving off slams it shut; the hatch eases open / closed
       if (trunk.open && Math.abs(vehicle.vLong) > 3) { setTrunk(false); hud.toast('Trunk slammed shut', 1.4); }
