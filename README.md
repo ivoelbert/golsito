@@ -2,6 +2,8 @@
 
 A PS1/PS2-style driving game set in a small neon coastal city at dusk. You drive a cheap tuned hatchback and build the most ridiculous car sound system possible: blast people on the street until they dance and pay, then spend it on louder gear.
 
+**Play it: https://ivoelbert.github.io/golsito/** (every push to `main` redeploys it via `.github/workflows/pages.yml`)
+
 ## Run it
 
 ```bash
