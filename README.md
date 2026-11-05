@@ -45,7 +45,7 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | Space | Handbrake (drift) |
 | Q / E | Radio preset (previous / next) |
 | Mouse | The stereo under the car: grab the volume knob and turn it like a real one (clockwise = louder), or scroll, EQ, LOUD, SRC, ⏏, TRUNK, presets 1–6 |
-| SRC / ⏏ / drop a file | Play your own song: SRC switches radio ⇄ your song (asks for a file the first time), ⏏ loads another, or drop an audio file on the window. It loops through the same wrecked stereo; its level is matched to the radio and its tempo estimated so the crowds dance on time. Not saved: pick it again after a reload. |
+| SRC / ⏏ / drop a file | Play your own song: SRC switches radio ⇄ your song (asks for a file when none is loaded), or drop an audio file on the window. ⏏ ejects it: if it was playing you're left with no source (silence) until SRC (pick another) or a preset / Q / E (radio). It loops through the same wrecked stereo; its level is matched to the radio and its tempo estimated so the crowds dance on time. Not saved: pick it again after a reload. |
 | T | Open / close the trunk (parked; driving off slams it shut). Doubles the trunk's power |
 | Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |

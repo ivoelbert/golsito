@@ -29,6 +29,7 @@ export class Dialogue {
 
 // what it would take to win a crowd over from here (the yellow line under its tag). s = Stereo.reach()
 function coach(g, s) {
+  if (s.kind === 'none') return 'no source · SRC or a preset 1–6';
   if (s.kind === 'static') return 'no signal · Q / E for another station';
   if (atDistance(s.all, 0) < g.need) return 'too loud for your gear · upgrade first';
   const closer = atDistance(s.all, g.dist) < g.need, d = closer ? 0 : g.dist, out = [];

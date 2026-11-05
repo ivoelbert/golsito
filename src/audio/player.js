@@ -1,4 +1,4 @@
-/* player.js — your own song on the head unit. Pick an audio file (SRC / ⏏ on the stereo, or drop it on the window):
+/* player.js — your own song on the head unit. Pick an audio file (SRC on the stereo, or drop it on the window; ⏏ ejects it):
    it loops through the same car stereo as the radio (EQ, knob, clipping, rattle…), so it gets just as wrecked.
    On load it's measured: the level is matched to the radio's (a mastered MP3 is ~4× hotter than the synth stations),
    and the tempo is estimated so the crowds dance roughly on the beat. */
@@ -21,6 +21,7 @@ export class Mp3 {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(this.level, t + 0.05); n.connect(g); g.connect(this.a.stereo.input);
     const at = this.offset % this.buf.duration; n.start(t, at); this.startedAt = t - at;
   }
+  eject() { this.stop(); this.buf = null; this.name = ''; this.offset = 0; }
   stop() {
     if (!this.node) return; const t = this.a.ctx.currentTime, n = this.node, g = this.g;
     this.offset = (t - this.startedAt) % this.buf.duration;
