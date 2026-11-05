@@ -282,7 +282,7 @@ export function buildCars() {
       },
     },
     duo: {
-      name: 'Duo', like: 'Fiat Uno', blurb: 'A box on wheels with a huge trunk. Perfect for four 15-inch subs.',
+      name: 'Duo', like: 'Fiat Uno', blurb: 'A box on wheels. Flat glass, square everything, and a hatch that opens like a garage door.',
       L: 3.64, W: 1.55, wb: 2.36, rearOH: 0.56, wheelR: 0.28, tumble: 0.1, box: 0.7, rim: 'steel', plateTxt: 'DUO 2X1',
       top: [[0, 0.86], [0.03, 0.9], [0.09, 1.28], [0.16, 1.39], [0.35, 1.43], [1.85, 1.43], [2.02, 1.4], [2.72, 0.95], [3.0, 0.9], [3.4, 0.86], [3.57, 0.83], [3.64, 0.78]],
       belt: [[0, 0.86], [0.4, 0.87], [2.72, 0.88], [3.0, 0.87], [3.64, 0.76]],

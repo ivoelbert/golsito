@@ -3,14 +3,8 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Per-model feel. accel m/s², top m/s, grip (lateral damping), trunk = room for subs (later).
-export const STATS = {
-  leone: { accel: 5.4, top: 47, grip: 10.5, trunk: 3 },
-  golazo: { accel: 5.0, top: 45, grip: 10.0, trunk: 3 },
-  corsario: { accel: 5.1, top: 45, grip: 10.3, trunk: 2 },
-  duo: { accel: 4.4, top: 41, grip: 9.4, trunk: 5 },
-  parranda: { accel: 5.2, top: 46, grip: 10.4, trunk: 3 },
-};
+// Every car drives the same (the Golazo G2's feel): picking one is about looks. accel m/s², top m/s, grip (lateral damping).
+export const STATS = { accel: 5.0, top: 45, grip: 10.0 };
 const GEARS = [0, 12, 21, 30, 38, 99];
 
 export class Vehicle {
@@ -19,10 +13,10 @@ export class Vehicle {
     this.x = 0; this.z = 0; this.heading = 0; this.vx = 0; this.vz = 0;
     this.yaw = 0; this.steer = 0; this.rpm = 900; this.gear = 1; this.reverse = false;
     this.slip = 0; this.impact = 0; this.pitch = 0; this.roll = 0; this.throttle = 0; this.vLong = 0;
-    this.stats = STATS.leone; this.q = new Set(); this.hitTraffic = null;
+    this.stats = STATS; this.q = new Set(); this.hitTraffic = null;
     this.y = 0; this.vy = 0; this.air = false; this.airT = 0; this.landed = 0; this.gPitch = 0; this.gRoll = 0; this.world = null;
   }
-  setModel(id, wb) { this.stats = STATS[id] || STATS.leone; this.wb = wb; }
+  setModel(id, wb) { this.wb = wb; } // the body changes, the handling doesn't
   place(x, z, heading) {
     this.x = x; this.z = z; this.heading = heading; this.vx = this.vz = this.yaw = this.steer = this.vy = 0; this.air = false; this.airT = 0;
     this.y = this.world ? this.world.heightAt(x, z) : 0; this.prevGy = undefined; this.sync(0);

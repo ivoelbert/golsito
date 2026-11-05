@@ -78,10 +78,6 @@ kbd { font-family: var(--f-hud); font-size: 12px; background: #2a1c44; border: 1
 .model b { font-family: var(--f-hud); font-weight: 400; font-size: 17px; }
 .model small { color: var(--cyan); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .model[aria-checked="true"] { border-color: var(--pink); background: rgba(70, 24, 80, .95); box-shadow: inset 4px 0 0 var(--pink); }
-.stats { display: grid; grid-template-columns: repeat(4, auto 1fr); gap: 3px 6px; align-items: center; margin-top: 3px; }
-.stats em { font-style: normal; font-size: 11px; color: var(--muted); }
-.bar { height: 6px; background: #1a1028; border-radius: 3px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--pink)); }
 .opt { display: grid; gap: 6px; }
 .opt > span { font-family: var(--f-hud); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .sws { display: flex; flex-wrap: wrap; gap: 7px; }

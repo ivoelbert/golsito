@@ -1,6 +1,5 @@
 /* screens.js — title, onboarding, garage picker, pause menu, controls card. Plain DOM, keyboard first. */
 import { CARS } from '../engine/cars.js';
-import { STATS } from '../game/vehicle.js';
 import { plateFrom } from '../profile.js';
 import { DIFFICULTY } from '../world/people.js';
 
@@ -103,12 +102,10 @@ const PAINTS = [['Lilac pearl', 0x9b7bff], ['Rosso', 0xd8202c], ['Lime', 0x9be22
 const GLOWS = [['Pink', 0xff3fb4], ['Cyan', 0x2de2e6], ['Green', 0x4dff7a], ['Purple', 0x8a4dff], ['Off', null]];
 
 export function garage({ cfg, onChange, onDone, onDrag, doneLabel = 'Hit the street ↵' }) {
-  const bar = (v) => `<span class="bar"><i style="width:${Math.round(v * 100)}%"></i></span>`;
   const list = CARS.ORDER.map((id) => {
-    const sp = CARS.SPECS[id], st = STATS[id];
+    const sp = CARS.SPECS[id];
     return `<button class="model" data-id="${id}" role="radio">
       <b>${sp.name}</b><small>Inspired by the ${sp.like}</small>
-      <span class="stats"><em>Accel</em>${bar(st.accel / 5.6)}<em>Top</em>${bar(st.top / 48)}<em>Grip</em>${bar(st.grip / 10.8)}<em>Trunk</em>${bar(st.trunk / 5)}</span>
     </button>`;
   }).join('');
   const sw = (arr, key) => arr.map(([n, v]) => `<button class="sw${v === null ? ' off' : ''}" data-key="${key}" data-v="${v}" title="${n}" aria-label="${n}" ${v !== null ? `style="background:${hex(v)}"` : ''}></button>`).join('');
