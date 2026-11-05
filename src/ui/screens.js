@@ -2,6 +2,7 @@
 import { CARS } from '../engine/cars.js';
 import { STATS } from '../game/vehicle.js';
 import { plateFrom } from '../profile.js';
+import { DIFFICULTY } from '../world/people.js';
 
 const root = () => document.getElementById('ui');
 function mount(html, cls) {
@@ -70,10 +71,15 @@ export function onboard({ profile, audio, onDone }) {
           <div class="volrow"><input id="ob-vol" type="range" min="0" max="1" step="0.05" value="${profile?.volume ?? 0.7}"><button id="ob-test" class="small">Test the bass</button></div>
         </div>
       </div>
+      <label class="h2">How picky is the city?</label>
+      <div class="diff" role="radiogroup">${Object.entries(DIFFICULTY).map(([id, d]) => `<button class="dbtn" data-d="${id}" role="radio"><b>${d.name}</b><small>${d.blurb}</small></button>`).join('')}</div>
       <div class="err" id="ob-err" hidden>Give yourself a name first.</div>
       <button id="ob-next" class="primary">Pick your ride →</button>
     </div>`, 'onboard');
   const name = s.q('#ob-name'), plate = s.q('#ob-plate'), vol = s.q('#ob-vol');
+  let diff = DIFFICULTY[profile?.difficulty] ? profile.difficulty : 'normal';
+  const syncDiff = () => s.qa('.dbtn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.d === diff)));
+  s.qa('.dbtn').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; syncDiff(); })); syncDiff();
   let plateEdited = !!profile?.plate;
   plate.value = profile?.plate || plateFrom(name0);
   name.addEventListener('input', () => { if (!plateEdited) plate.value = plateFrom(name.value); s.q('#ob-err').hidden = true; });
@@ -84,7 +90,7 @@ export function onboard({ profile, audio, onDone }) {
   const next = () => {
     const n = name.value.trim();
     if (!n) { s.q('#ob-err').hidden = false; name.focus(); return; }
-    onDone({ name: n, plate: plate.value.trim() || plateFrom(n), volume: +vol.value });
+    onDone({ name: n, plate: plate.value.trim() || plateFrom(n), volume: +vol.value, difficulty: diff });
   };
   s.q('#ob-next').addEventListener('click', next);
   name.addEventListener('keydown', (e) => { if (e.code === 'Enter') next(); });
@@ -145,14 +151,16 @@ export function garage({ cfg, onChange, onDone, onDrag, doneLabel = 'Hit the str
   return s;
 }
 
-export function pause({ lookName, volume, onResume, onGarage, onLook, onControls, onFree, onTitle, onVolume }) {
+export function pause({ lookName, diffName, volume, onResume, onGarage, onTrunk, onLook, onDifficulty, onControls, onFree, onTitle, onVolume }) {
   const s = mount(`
     <div class="card small">
       <h2>Paused</h2>
       <div class="menu">
         <button id="p-res">Resume</button>
-        <button id="p-gar">Garage</button>
+        <button id="p-trunk">Trunk layout</button>
+        <button id="p-gar">Garage (car &amp; paint)</button>
         <button id="p-look">Look: <b>${lookName}</b></button>
+        <button id="p-diff">Difficulty: <b>${diffName}</b></button>
         <button id="p-free">Free camera</button>
         <button id="p-ctl">Controls</button>
         <button id="p-title">Quit to title</button>
@@ -162,7 +170,9 @@ export function pause({ lookName, volume, onResume, onGarage, onLook, onControls
     </div>`, 'pause');
   s.q('#p-res').addEventListener('click', onResume);
   s.q('#p-gar').addEventListener('click', onGarage);
+  s.q('#p-trunk').addEventListener('click', onTrunk);
   s.q('#p-look').addEventListener('click', () => { s.q('#p-look b').textContent = onLook(); });
+  s.q('#p-diff').addEventListener('click', () => { s.q('#p-diff b').textContent = onDifficulty(); });
   s.q('#p-ctl').addEventListener('click', onControls);
   s.q('#p-free').addEventListener('click', onFree);
   s.q('#p-title').addEventListener('click', onTitle);
@@ -180,14 +190,32 @@ export function controls({ name, onClose }) {
       ${name ? `<div class="steps"><span>1 · Driver</span><span>2 · Ride</span><b>3 · Street</b></div><h2>Welcome to the street, ${esc(name)}</h2>` : '<h2>Controls</h2>'}
       <div class="keys">
         ${k(['W', '↑'], 'Gas')}${k(['S', '↓'], 'Brake / reverse')}${k(['A', 'D'], 'Steer')}${k(['Space'], 'Handbrake (drift)')}
-        ${k(['Q', 'E'], 'Radio preset')}${k(['H'], 'Horn')}${k(['C'], 'Camera')}${k(['F'], 'Free camera')}${k(['B'], 'Copy debug info')}${k(['R'], 'Back to Ocean Drive')}${k(['Esc'], 'Pause')}
+        ${k(['Q', 'E'], 'Radio preset')}${k(['T'], 'Open / close trunk (parked)')}${k(['Enter'], 'Enter a shop (on its pad)')}${k(['H'], 'Horn')}${k(['C'], 'Camera')}${k(['F'], 'Free camera')}${k(['B'], 'Copy debug info')}${k(['R'], 'Back to Ocean Drive')}${k(['Esc'], 'Pause')}
       </div>
       <p class="p">The stereo under your car is point and click: <b class="cy">drag or scroll the knob</b> for volume (click it to mute), and try <b class="pk">EQ → MEGA BASS</b>. Past volume 30 it starts to clip.</p>
-      <p class="p">The <b class="cy">cyan dot</b> on the map is the car audio shop by the fountain. The <b class="pk">pink dot</b> is El Mirador, up the hill to the east, and the <b class="yl">yellow dot</b> is the lighthouse on the point. Nothing to buy yet: for now, just cruise.</p>
+      <p class="p">Everyone here loves loud bass. Park next to a crowd with your music loud enough and they'll dance, then pay. Spend it on gear: the <b class="cy">cyan</b> shop by the fountain sells speakers, subs and amps, the <b class="pk">pink</b> one in Barrio Color builds trunks, the <b class="yl">yellow</b> one at the port sells batteries. Rumor says there's a <b style="color:#9bff6a">green</b> one behind the containers. The hint under your cash says what to buy next.</p>
       <button id="c-ok" class="primary">Let's go ↵</button>
     </div>`, 'controls');
   s.q('#c-ok').addEventListener('click', onClose);
   s.onKey((e) => { if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); onClose(); } });
   setTimeout(() => s.q('#c-ok').focus(), 30);
+  return s;
+}
+
+// the end: after the earth dances
+export function ending({ name, plate, car, stats, onKeep, onTitle }) {
+  const s = mount(`
+    <div class="end-wrap">
+      <div class="kick">FM Bolinha 97.3 · Breaking news</div>
+      <div class="logo end">You made the earth dance</div>
+      <p class="end-sub">Seismologists measured a <b>9.7 on the bass scale</b>. The epicenter: a ${esc(car)} with plate <b>${esc(plate)}</b>, parked under the antenna with the trunk open.</p>
+      <div class="end-stats">${stats.map(([k, v]) => `<div><em>${esc(k)}</em><b>${esc(v)}</b></div>`).join('')}</div>
+      <div class="menu"><button id="e-keep" class="primary">Keep cruising ↵</button><button id="e-title">Quit to title</button></div>
+      <div class="end-name">Thanks for playing, ${esc(name || 'driver')}.</div>
+    </div>`, 'ending');
+  s.q('#e-keep').addEventListener('click', onKeep);
+  s.q('#e-title').addEventListener('click', onTitle);
+  menuNav(s, '.menu button');
+  setTimeout(() => s.q('#e-keep').focus(), 1200);
   return s;
 }

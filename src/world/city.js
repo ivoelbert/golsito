@@ -12,6 +12,7 @@ import { buildRoads } from './roads.js';
 import { buildBuildings } from './buildings.js';
 import { buildPlaza, buildStrip, buildMirador, buildFaro, buildPort, buildAntenna, points } from './landmarks.js';
 import { makeProps } from './props.js';
+import { buildShops, shopFrames } from './shops.js';
 import { makeStreakBatch } from '../engine/streaks.js';
 
 const T = THREE;
@@ -65,7 +66,15 @@ export function buildCity() {
     if (slopeAt(hp.x, hp.z) < 0.03) { const s = A.streak(e, 0xffa040, 14, 1.7, 0.5); s.position.set(hp.x, heightAt(hp.x, hp.z) + 0.06, hp.z); streaks.push(s); chunk(x, z).g.add(s); }
     col.circle(x, z, 0.25);
   }
-  const ctx = { e, A, col, streaks, chunk, lamp, PS1, hasLot: (x, z) => Math.hypot(x - MIRADOR.x, z - MIRADOR.z) < 28 || Math.hypot(x - ALTO.x, z - ALTO.z) < 30 };
+  // buildings get their own chunks: merged with an aBld tag so the finale's earthquake can topple each one (see merge.js)
+  const bchunks = new Map(), buildings = [];
+  const bchunk = (x, z) => {
+    const k = Math.floor((x + 1000) / 250) + ':' + Math.floor((z + 1000) / 250);
+    if (!bchunks.has(k)) bchunks.set(k, { g: new T.Group() });
+    return bchunks.get(k);
+  };
+  const addBuilding = (g, x, z, base) => buildings.push({ g, x, z, base });
+  const ctx = { e, A, col, streaks, chunk, bchunk, addBuilding, lamp, PS1, hasLot: (x, z) => Math.hypot(x - MIRADOR.x, z - MIRADOR.z) < 28 || Math.hypot(x - ALTO.x, z - ALTO.z) < 30 };
   const P = makeProps(ctx);
 
   scene.add(buildGround(ctx));
@@ -73,7 +82,13 @@ export function buildCity() {
 
   /* ---------- landmarks ---------- */
   const plazaY = nodes.find((n) => n.round)?.y ?? heightAt(PLAZA.x, PLAZA.z);
-  const plaza = buildPlaza(ctx, { x: PLAZA.x, y: plazaY, z: PLAZA.z }); scene.add(mergeStatic(plaza.group)); updaters.push(plaza.update);
+  const plaza = buildPlaza(ctx, { x: PLAZA.x, y: plazaY, z: PLAZA.z });
+  { // the plaza's corner buildings come down in the finale too
+    plaza.group.updateMatrixWorld(true); const bx = new T.Box3(), c = new T.Vector3();
+    for (const cb of plaza.corners) { bx.setFromObject(cb); bx.getCenter(c); cb.userData.plazaBld = { x: c.x, z: c.z, base: bx.min.y, h: bx.max.y - bx.min.y }; }
+    for (const ex of plaza.extras) ex.userData.plazaRide = ex.userData.rideWith.userData.plazaBld;
+  }
+  updaters.push(plaza.update);
   const stripY = heightAt(STRIP.x, (STRIP.z0 + STRIP.z1) / 2);
   scene.add(mergeStatic(buildStrip(ctx, STRIP, stripY).group));
   const mir = buildMirador(ctx, MIRADOR); scene.add(mergeStatic(mir.group)); scene.add(points(mir.bulbs, 0xffe0b0, 0.5));
@@ -85,8 +100,21 @@ export function buildCity() {
   scene.add(new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(ant.reds, 3)), blink));
   updaters.push((t) => { blink.opacity = Math.sin(t * 3) > 0 ? 1 : 0.15; });
 
+  /* ---------- the shops (their lots are kept free of buildings) ---------- */
+  const shopF = shopFrames(); ctx.reserved = shopF.map((f) => f.lot);
+  const shops = buildShops(ctx, shopF); updaters.push((t) => shops.update(t));
+
   /* ---------- buildings ---------- */
   buildBuildings(ctx, P);
+  for (const cb of plaza.corners) { const p = cb.userData.plazaBld; addBuilding(cb, p.x, p.z, p.base); }
+  const box = new T.Box3();
+  for (const b of buildings) {
+    b.g.updateWorldMatrix(true, true); box.setFromObject(b.g);
+    b.h = Math.max(2, box.max.y - b.base); b.seed = Math.max(0.02, ((Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1 + 1) % 1);
+    b.g.userData.bld = [b.base, b.x, b.z, b.seed]; delete b.g;
+  }
+  for (const ex of plaza.extras) { const r = ex.userData.rideWith.userData.bld; if (r) ex.userData.bld = r; }
+  scene.add(mergeStatic(plaza.group, { bld: true }));
 
   /* ---------- street life ---------- */
   for (const L of R.lightPos) P.trafficLights(L.x, L.z, L.wNS, L.wEW);
@@ -97,7 +125,7 @@ export function buildCity() {
     if (r.kind === 'street') for (const side of [1, -1]) for (let s = 12; s < r.len - 10; s += 6.4 + rnd() * 3) {
       if (nearNode(r, s, 6) || rnd() < 0.4) continue;
       const p = roadPoint(r, s), x = p.x - p.tz * (r.half - 1.3) * side, z = p.z + p.tx * (r.half - 1.3) * side;
-      if (inStrip(x, z)) continue;
+      if (inStrip(x, z) || shopF.some((f) => Math.hypot(x - f.ex, z - f.ez) < 13)) continue;
       const dx = p.tx * side, dz = p.tz * side; P.parked(x, z, Math.atan2(-dx, -dz), PARK[Math.floor(rnd() * PARK.length)]);
     }
     if (r.kind === 'avenue') for (let s = 18, k = 0; s < r.len - 12; s += 15, k++) {
@@ -129,6 +157,8 @@ export function buildCity() {
   const redMat = new T.PointsMaterial({ map: TX.halo, size: 2.4, color: 0xff2030, blending: T.AdditiveBlending, transparent: true, depthWrite: false });
   const cloud = (arr, mat) => scene.add(new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(arr, 3)), mat));
   for (const { g, halos, red } of chunks.values()) { mergeStatic(g); scene.add(g); if (halos.length) cloud(halos, haloMat); if (red.length) cloud(red, redMat); }
+  for (const { g } of bchunks.values()) { mergeStatic(g, { bld: true }); scene.add(g); }
+  const kept = []; scene.traverse((o) => { if (o.userData.bldOf) kept.push(o); }); // signs / halos on buildings: hidden when theirs falls
 
   /* ---------- edges: the sea and the map bounds ---------- */
   for (let z = BOUNDS.z0; z < BOUNDS.z1; z += 8) col.seg(coastX(z) - 7, z, coastX(z + 8) - 7, z + 8, 1);
@@ -139,7 +169,7 @@ export function buildCity() {
   const specs = streaks.map((s) => { const v = new T.Vector3(); s.getWorldPosition(v); s.removeFromParent(); return { x: v.x, y: v.y, z: v.z, ...s.userData.streak }; });
   const batch = makeStreakBatch(e, TX.streak, specs); scene.add(batch.mesh);
   return {
-    scene, env: e, col, streaks, lights, lightState: P.lightState,
+    scene, env: e, col, streaks, lights, lightState: P.lightState, shops, sky, buildings, kept, glowMats: [haloMat, redMat, blink],
     update(t, dt, camera) {
       sky.update(camera, t);
       for (const u of updaters) u(t, dt);

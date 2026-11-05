@@ -95,17 +95,17 @@ export function buildPlaza(ctx0, at) {
     [-1, -1, { h: 18, wall: '#c9b6f0', trim: 0xff4fa3, sign: 'Club Saturno', signColor: '#ff4fa3', seed: 32 }],
     [-1, 1, { h: 26, wall: '#a8e6cf', trim: 0xffa53a, sign: 'Bailanta', signColor: '#ffb347', seed: 33 }],
   ];
-  for (const [sx, sz, o] of blds) g.add(cornerBuilding(ctx, sx, sz, o));
+  const corners = blds.map(([sx, sz, o]) => { const c = cornerBuilding(ctx, sx, sz, o); g.add(c); return c; });
   // rooftop billboard on Club Saturno
   const bb = new T.Group();
   bb.add(new T.Mesh(new T.BoxGeometry(18, 5.5, 0.5), A.cm(e, 'board', { color: 0x140a1c })));
   const bbText = A.neonSign(e, 'MAX BASS', '#ff3fa4', 15, { font: '"Russo One", sans-serif', fill: true, scale: 0.7 });
   bbText.position.z = 0.3; bb.add(bbText);
-  bb.position.set(-42, 22, -42); bb.rotation.y = Math.PI / 4; g.add(bb);
+  bb.position.set(-42, 22, -42); bb.rotation.y = Math.PI / 4; g.add(bb); bb.userData.rideWith = corners[1]; // falls with Club Saturno
   g.position.set(at.x, at.y, at.z); shiftPool(e, pool0, at.x, at.y, at.z);
 
   return {
-    group: g,
+    group: g, corners, extras: [bb],
     update(t) {
       ups.forEach((L, k) => {
         const f = (((t * 0.25 + k * 1.33) % 4) + 4) % 4, i = Math.floor(f) % 4;

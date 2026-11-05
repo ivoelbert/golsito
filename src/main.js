@@ -18,10 +18,15 @@ import { Radio } from './audio/radio.js';
 import { HUD } from './ui/hud.js';
 import { Stereo } from './ui/stereo.js';
 import { Dialogue, CrowdTags } from './ui/dialogue.js';
-import { buildCrowds } from './world/people.js';
+import { buildCrowds, DIFFICULTY } from './world/people.js';
 import * as UI from './ui/screens.js';
 import { loadProfile, saveProfile } from './profile.js';
 import { makeDebug, flash, recordError } from './game/debug.js';
+import { PARTS, newBuild, cleanBuild, power, grime, buy, canBuy, nextGoal, presetBuild, isLoudest } from './game/parts.js';
+import { makeFinale } from './game/finale.js';
+import { fmtW, money } from './game/loud.js';
+import { openShop } from './ui/shop.js';
+import { drawWall } from './ui/trunk.js';
 
 const $ = (s) => document.querySelector(s);
 const LOOKS = [['mix', 'Your pick'], ['ps2', 'PS2 glow'], ['ps1', 'PS1 raw']];
@@ -58,16 +63,76 @@ async function boot() {
     else { free.exit(); freeHint?.remove(); freeHint = null; if (state === 'drive') { $('#hud').hidden = false; chase.snap(vehicle); } }
   };
   const audio = new AudioSys(), radio = new Radio(audio);
-  const hud = new HUD($('#hud'));
-  const stereo = new Stereo($('#hud'), audio, radio, profile?.stereo || {}, (st) => save({ stereo: st }));
+  const hud = new HUD($('#hud'), city.shops.sites);
+  const stereo = new Stereo($('#hud'), audio, radio, profile?.stereo || {}, (st) => save({ stereo: st }), () => toggleTrunk());
   let bounce = 0, dbShown = 0;
-  hud.cash = profile?.cash ?? 500;
-  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'));
+
+  /* ---------- progression: cash, the build, the crowds you've won over (saved) ---------- */
+  const PROG = 2; // bump to reset everyone's progress
+  const fresh = profile?.prog !== PROG, wasPlaying = !!profile && fresh;
+  let build = cleanBuild(fresh ? null : profile.build), fans = new Set(fresh ? [] : profile.fans || []);
+  hud.cash = fresh ? 0 : profile.cash ?? 0;
+  // run stats + which DJ announcements you've heard (mission: 1 = "make the whole city dance", 2 = "come to the antenna")
+  let run = fresh ? { earned: 0, playT: 0, mission: 0, beaten: 0 } : { earned: 0, playT: 0, mission: 0, beaten: 0, ...(profile.run || {}) };
+  let diff = DIFFICULTY[profile?.difficulty] ? profile.difficulty : 'normal';
+  const saveProg = () => save({ prog: PROG, cash: hud.cash, build, fans: [...fans], run });
+  const resetProg = () => { build = newBuild(); fans = new Set(); hud.cash = 0; run = { earned: 0, playT: 0, mission: 0, beaten: 0 }; applyBuild(); saveProg(); };
+  // the wall of subs you see with the trunk open: two canvases (colors + glow) redrawn when the build changes
+  const wallCv = [document.createElement('canvas'), document.createElement('canvas')]; wallCv.forEach((c) => { c.width = 256; c.height = 160; });
+  const wallTex = wallCv.map((c) => PS1.tex(c, { clamp: true }));
+  player.setWall(wallTex[0], wallTex[1]);
+  const trunk = { open: false, amt: 0 };
+  let pw = power(build), gr = grime(build, pw);
+  function applyBuild() {
+    pw = power(build); gr = grime(build, pw);
+    stereo.setUnit(build.head); stereo.setPower(pw); audio.setGrime(gr);
+    player.setGear({ wall: build.trunk ? PARTS[build.trunk].wall : null, roof: !!build.roof, gen: !!build.seat });
+    drawWall(wallCv[0].getContext('2d'), build, 256, 160); drawWall(wallCv[1].getContext('2d'), build, 256, 160, { em: true, glow: '#ff4fa3' });
+    wallTex.forEach((t) => (t.needsUpdate = true));
+    if (!build.trunk && trunk.open) setTrunk(false);
+    refreshGoal();
+  }
+  function setTrunk(open) { trunk.open = open; audio.trunk(open); stereo.setTrunk(open); }
+  function toggleTrunk() {
+    if (state !== 'drive' || modal) return;
+    if (!build.trunk) { hud.toast('No trunk build yet · Chapa y Bajo (pink dot) can fix that', 2.6); stereo.show('NO TRUNK'); return; }
+    if (!trunk.open && Math.abs(vehicle.vLong) > 1.5) { hud.toast('Stop the car to open the trunk', 1.6); return; }
+    setTrunk(!trunk.open); if (trunk.open) hud.toast(`Trunk open · trunk power ×2`, 1.6);
+  }
+
+  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'), 6, (id) => fans.has(id));
+  const params0 = new URLSearchParams(location.search);
+  if (import.meta.env.DEV && DIFFICULTY[params0.get('diff')]) diff = params0.get('diff'); // ?diff=easy|normal|hard (dev)
   const crowds = buildCrowds(city.scene, city.env, city.col, {
     say: (msg) => dialogue.say(msg),
-    pay: (g, amount) => { hud.cash += amount; tags.money(g, amount); audio.coin(); save({ cash: hud.cash }); },
-  });
-  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, hud }; // dev console / headless tests
+    pay: (g, amount) => { hud.cash += amount; run.earned += amount; tags.money(g, amount); audio.coin(); refreshGoal(); saveProg(); },
+    isFan: (id) => fans.has(id),
+    fan: (id) => { fans.add(id); },
+  }, city.shops.sites.map((s) => [s.px, s.pz, 10]), diff);
+  tags.hype = crowds.HYPE;
+
+  /* ---------- the endgame: loudest car → make the whole city dance → the FM crew → the earth dances ---------- */
+  const city30 = crowds.groups.filter((g) => !g.special), total = city30.length;
+  const finale = makeFinale({ city, crowds, camera, audio, hud, dialogue, player, vehicle, chase,
+    onStart: () => { $('#hud').hidden = true; dialogue.clear(); },
+    onEnd: () => { run.beaten++; saveProg(); showEnding(); } });
+  // what the line under the cash says: the next part to buy, then the mission, then the finale
+  function refreshGoal() {
+    if (!isLoudest(build)) { hud.setGoal(nextGoal(build)); hud.marks = []; return; }
+    const left = city30.filter((g) => !fans.has(g.id));
+    if (left.length) {
+      hud.setGoal({ html: `MISSION ▸ <b>Make the whole city dance</b> · ${total - left.length}/${total} <span style="color:var(--lime)">(blinking on the map)</span>` });
+      hud.marks = left.map((g) => ({ x: g.x, z: g.z, color: g.K.color }));
+      if (run.mission < 1) { run.mission = 1; saveProg(); setTimeout(() => { finale.announce('loudest', left.length); hud.toast('MISSION: make the whole city dance', 4); }, 900); }
+    } else {
+      hud.setGoal({ html: run.beaten ? '<b style="color:var(--lime)">You made the earth dance ✓</b> · encore at the FM Bolinha antenna, anytime'
+        : 'FINALE ▸ <b style="color:#ff4fa3">FM Bolinha</b> · the antenna on Barrio Alto · bring it <b>MAXED</b>' });
+      hud.marks = finale.fm ? [{ x: finale.fm.x, z: finale.fm.z, color: '#ff4fa3', big: true }] : [];
+      if (run.mission < 2) { run.mission = 2; saveProg(); setTimeout(() => { finale.announce('all'); hud.toast('FINALE: the FM Bolinha antenna, Barrio Alto', 4); }, 900); }
+    }
+  }
+  applyBuild();
+  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, hud, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal }; // dev console / headless tests
   Input.init();
   $('#loading').remove();
 
@@ -81,7 +146,7 @@ async function boot() {
     for (const s of [player, garage.car]) { s.setModel(cfg.model); s.setPaint(cfg.paint); s.setGlow(cfg.glow); }
     vehicle.setModel(cfg.model, CARS.SPECS[cfg.model].wb); vehicle.sync(0);
   };
-  const unlockAudio = () => { audio.init(); audio.setVolume(profile?.volume ?? 0.7); radio.start(); stereo.apply(); radio.tune(stereo.st.preset); };
+  const unlockAudio = () => { audio.init(); audio.setVolume(profile?.volume ?? 0.7); radio.start(); audio.setGrime(gr); stereo.apply(); radio.tune(stereo.st.preset); };
   // dev links skip the title, so start audio on the first click or key instead
   const firstGesture = () => { if (!audio.ctx) unlockAudio(); removeEventListener('pointerdown', firstGesture); removeEventListener('keydown', firstGesture); };
   addEventListener('pointerdown', firstGesture); addEventListener('keydown', firstGesture);
@@ -97,7 +162,7 @@ async function boot() {
     setScreen(UI.onboard({
       profile, audio,
       onDone: (d) => {
-        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false });
+        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false }); diff = d.difficulty; crowds.setDifficulty(diff); resetProg();
         CARS.setPlate(d.plate); player.refresh(); garage.car.refresh(); goGarage('new');
       },
     }));
@@ -115,6 +180,7 @@ async function boot() {
     state = 'drive'; setScreen(null); $('#hud').hidden = false;
     chase.snap(vehicle);
     if (!profile?.seenControls) showControls(true);
+    else if (wasPlaying && !profile.sawProg) { save({ sawProg: true }); setTimeout(() => hud.toast('NEW: shops, upgrades & trunk builds · progress starts from $0', 5), 600); }
 
   }
   function showControls(first) {
@@ -126,13 +192,18 @@ async function boot() {
   function openPause() {
     audio.horn(false);
     setModal(UI.pause({
-      lookName: LOOKS[lookIdx][1], volume: audio.volume,
+      lookName: LOOKS[lookIdx][1], diffName: DIFFICULTY[diff].name, volume: audio.volume,
       onResume: () => { setModal(null); Input.consume('Escape'); },
       onGarage: () => goGarage('pause'),
+      onTrunk: () => openShopUI(null),
       onLook: () => {
         lookIdx = (lookIdx + 1) % LOOKS.length; const was = PS1.S.filter;
         Object.assign(PS1.S, PS1.PRESETS[LOOKS[lookIdx][0]]); if (PS1.S.filter !== was) PS1.refilter();
         document.body.classList.toggle('crt-on', !!PS1.S.crt); return LOOKS[lookIdx][1];
+      },
+      onDifficulty: () => {
+        const ids = Object.keys(DIFFICULTY); diff = ids[(ids.indexOf(diff) + 1) % ids.length]; crowds.setDifficulty(diff); save({ difficulty: diff });
+        hud.toast(`${DIFFICULTY[diff].name}: ${DIFFICULTY[diff].blurb}`, 3.5); return DIFFICULTY[diff].name;
       },
       onControls: () => showControls(false),
       onFree: () => { setModal(null); toggleFree(true); },
@@ -141,6 +212,30 @@ async function boot() {
     }));
   }
 
+  function showEnding() {
+    const h = Math.floor(run.playT / 3600), m = Math.floor((run.playT % 3600) / 60);
+    setModal(UI.ending({
+      name: profile?.name, plate: profile?.plate || 'GO 808 LZ', car: CARS.SPECS[cfg.model].name,
+      stats: [['Power', fmtW(stereo.rating().watts, 3)], ['Crowds', `${total}/${total} + FM`], ['Cash earned', money(run.earned)],
+        ['On the street', h ? `${h} h ${m} min` : `${m} min`], ['Difficulty', DIFFICULTY[diff].name]],
+      onKeep: () => { finale.reset(); refreshGoal(); setModal(null); Input.consume('Escape', 'Enter'); $('#hud').hidden = false; chase.snap(vehicle); hud.toast('The city rebuilt itself overnight. Nobody can explain it.', 5); },
+      onTitle: () => { finale.reset(); goTitle(); },
+    }));
+  }
+  // inside a shop (or the trunk editor from the pause menu): the game is paused while it's open
+  function openShopUI(shopId) {
+    audio.horn(false); hud.setPrompt(null);
+    setModal(openShop({
+      shopId, build, getCash: () => hud.cash,
+      onBuy: (id) => {
+        const c = canBuy(build, id, hud.cash); if (!c.ok) return { ok: false, msg: c.why };
+        const r = buy(build, id); hud.cash -= r.cost; applyBuild(); saveProg(); audio.coin(); return { ok: true, msg: r.msg };
+      },
+      onSell: (amount) => { hud.cash += amount; applyBuild(); saveProg(); },
+      onChange: () => { applyBuild(); saveProg(); },
+      onClose: () => { setModal(null); Input.consume('Escape', 'Enter'); },
+    }));
+  }
   const fwd = new THREE.Vector3();
   const STATS_ON = new URLSearchParams(location.search).has('stats'); let statT = 0;
   if (STATS_ON) setTimeout(() => { // what is the scene made of? (visible from the current camera)
@@ -154,7 +249,7 @@ async function boot() {
   let lastErr = '', lastRaw = performance.now();
   // B = copy a bug report (repro links + state) to the clipboard
   const dbg = makeDebug(() => ({ state, sub: modal ? 'menu open' : free.on ? 'free camera' : '', vehicle, camera: state === 'garage' ? garage.camera : camera,
-    chase, free, view, cfg, traffic, radio, audio, hud, col: city.col, crowds, stereo }));
+    chase, free, view, cfg, traffic, radio, audio, hud, col: city.col, crowds, stereo, build, pw, trunk, finale, diff, fans }));
   addEventListener('keydown', (e) => {
     if (e.code !== 'KeyB' || e.repeat || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
     const text = dbg.report(); console.log(text);
@@ -175,8 +270,13 @@ async function boot() {
   function step(now) {
     // rAF timestamps can be slightly earlier than performance.now(): never let time run backwards
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
-    const driving = state === 'drive' && !modal && !free.on;
-    if (state === 'drive' && !modal && free.on) {
+    const cine = state === 'drive' && !modal && finale.phase === 'quake';
+    const driving = state === 'drive' && !modal && !free.on && !cine;
+    if (driving) run.playT += dt;
+    if (cine) { // the earth dances: no driving, the camera is on rails
+      finale.cine(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
+      crowds.update(t, dt, vehicle, stereo.rating(), radio.station.bpm, camera);
+    } else if (state === 'drive' && !modal && free.on) {
       free.update(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
       crowds.update(t, dt, vehicle, stereo.rating(), radio.station.bpm, camera); dialogue.update(dt);
       if (Input.hit('KeyF', 'Escape')) toggleFree(false);
@@ -197,25 +297,47 @@ async function boot() {
       if (Input.hit('KeyR')) { vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); }
       if (Input.hit('Escape')) openPause();
       if (Input.hit('KeyF')) toggleFree(true);
+      if (Input.hit('KeyT')) toggleTrunk();
+      // the trunk: driving off slams it shut; the hatch eases open / closed
+      if (trunk.open && Math.abs(vehicle.vLong) > 3) { setTrunk(false); hud.toast('Trunk slammed shut', 1.4); }
+      trunk.amt += ((trunk.open ? 1 : 0) - trunk.amt) * Math.min(1, dt * (trunk.open ? 2.2 : 6)); if (trunk.amt < 0.003 && !trunk.open) trunk.amt = 0;
+      player.setOpen(trunk.amt); player.smoke(t);
+      hud.setLabel(trunk.open ? 'POWER · TRUNK OPEN ×2' : 'POWER · ' + pw.head.short);
+      // shops: stop on the glowing pad and press Enter
+      const site = city.shops.at(vehicle.x, vehicle.z);
+      if (site) {
+        const slow = Math.abs(vehicle.vLong) < 2;
+        hud.setPrompt(slow ? `<kbd>Enter</kbd> ${site.shop.name}` : `Stop to enter ${site.shop.name}`, site.shop.color);
+        if (slow && Input.hit('Enter')) openShopUI(site.id);
+      } else hud.setPrompt(null);
       const rating = stereo.rating(), lvl = audio.level();
-      const target = rating.db > 0 ? rating.db + (Math.min(1, lvl * 5) - 0.5) * 2.5 : 0;
+      const target = rating.db > 0 ? rating.db + (Math.min(1, lvl * 5) - 0.5) * 1.2 : 0; // ±0.6 dB ≈ ±15% watts
       dbShown += (target - dbShown) * Math.min(1, dt * 8);
       hud.update(dt, vehicle, dbShown < 1 ? 0 : dbShown);
       crowds.update(t, dt, vehicle, rating, radio.station.bpm, camera);
+      const volOk = stereo.st.vol >= stereo.unit.maxVol, trunkOk = trunk.open && trunk.amt > 0.9, playing = rating.kind === 'music';
+      finale.drive(dt, { loudest: isLoudest(build), done: city30.filter((g) => fans.has(g.id)).length, total, volOk, trunkOk, playing, maxed: volOk && trunkOk && playing, maxVol: stereo.unit.maxVol });
       dialogue.update(dt); tags.update(crowds.groups, camera, t);
       stereo.update(dt, hud.el.clock.textContent);
       // the car feels the bass: body bounce on kicks, underglow pulse, shake when the stereo clips
       const b = audio.bass(), kick = Math.max(0, b - 0.42) * (stereo.st.mute ? 0 : 1);
-      // placeholder: a subtle bounce for now (the full bass-reaction system gets redesigned later)
-      bounce += (kick * 0.025 - bounce) * Math.min(1, dt * (kick * 0.025 > bounce ? 30 : 9));
+      // placeholder: a subtle bounce for now (the full bass-reaction system gets redesigned later). Bigger systems shake more.
+      const amp = 0.025 * (1 + gr.tier * 0.5) * (trunk.open ? 1.3 : 1);
+      bounce += (kick * amp - bounce) * Math.min(1, dt * (kick * amp > bounce ? 30 : 9));
       player.tilt.position.y = bounce; player.tilt.rotation.x -= bounce * 0.1;
-      if (player.glow.visible) player.glow.material.uniforms.uBoost.value = 1.5 + b * 1.6;
+      // your amps pulling more than the electrics give: the underglow browns out on every kick
+      const brown = pw.overdraw && kick > 0.05 ? 0.25 + Math.random() * 0.3 : 1;
+      if (player.glow.visible) player.glow.material.uniforms.uBoost.value = (1.5 + b * 1.6) * brown;
+      player.light.intensity = (cfg.glow === null ? 0 : 0.9) * brown;
+      // past ~13 kW the street lights around you sag with the bass; at 200 kW they nearly go out
+      const dimAmt = Math.max(0, Math.min(1, (gr.tier - 1.8) / 1.2)) * (stereo.st.mute ? 0 : 1);
+      city.env.poolMul = 1 - dimAmt * Math.min(0.8, kick * 3.5);
       if ((stereo.clipLevelNow || 0) > 1.05) chase.bump(Math.min(0.05, ((stereo.clipLevelNow || 0) - 1) * 0.06));
     } else {
-      audio.engine(900, 0, state === 'drive'); audio.skid(0);
+      audio.engine(900, 0, state === 'drive'); audio.skid(0); if (finale.phase === 'off') city.env.poolMul = 1;
       if (state === 'title' || state === 'onboard') {
         traffic.update(dt, null, t);
-        crowds.update(t, dt, null, { db: 0, kind: 'silent' }, 100, camera);
+        crowds.update(t, dt, null, { db: 0, watts: 0, kind: 'silent' }, 100, camera);
         const z = 200 - ((t * 6) % 480), x = ramblaX(z);
         camera.position.set(x + 4, heightAt(x, z) + 7.5, z); camera.lookAt(ramblaX(z - 40) - 2, heightAt(x, z) + 4.5, z - 40);
         if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
@@ -242,8 +364,21 @@ async function boot() {
   const at = params.get('at'); // ?at=x,z,headingDegrees — drop the car anywhere (dev)
   if (at) { const [x, z, hd] = at.split(',').map(Number); vehicle.place(x, z, ((hd || 0) * Math.PI) / 180); }
   const volQ = params.get('vol'); // ?vol=40&eq=MEGA BASS&loud=1 — preset the stereo (dev)
+  const buildQ = params.get('build'); // ?build=m3 — the recommended build at a milestone (dev); ?cash=5000
+  if (buildQ) { build = presetBuild(+buildQ.replace(/\D/g, '')); applyBuild(); }
+  if (params.get('cash')) hud.cash = +params.get('cash');
+  // ?finale=1 — maxed car, every crowd won over, parked by the FM crew with the trunk open (?finale=go starts the quake). ?mission=1 — maxed, half the city to go
+  const finQ = params.get('finale'), misQ = params.get('mission');
+  if (finQ || misQ) {
+    build = presetBuild(7); city30.forEach((g, i) => { if (finQ || i % 2) fans.add(g.id); }); run.mission = finQ ? 2 : 1; applyBuild();
+    const g = finale.fm; if (finQ && g) { const ax = -0.55, az = 0.83; vehicle.place(g.x + ax * 7, g.z + az * 7, Math.atan2(ax, az)); stereo.st.vol = stereo.unit.maxVol; stereo.st.eq = 'MEGA BASS'; stereo.st.loud = true; stereo.apply(); }
+  }
   if (volQ) { stereo.st.vol = +volQ; if (params.get('eq')) stereo.st.eq = params.get('eq'); stereo.st.loud = params.get('loud') === '1'; stereo.apply(); }
-  if (jump === 'drive') { applyCar(); goDrive(); }
+  if (jump === 'drive') {
+    applyCar(); goDrive(); if ((params.get('trunk') === '1' || finQ) && build.trunk) { setTrunk(true); trunk.amt = 1; }
+    if (params.get('shop')) openShopUI(params.get('shop') === 'trunk' ? null : params.get('shop'));
+    if (finQ === 'go') setTimeout(() => finale.start(), 300);
+  }
   else if (jump === 'garage') goGarage('new');
   else if (jump === 'onboard') goOnboard();
   else goTitle();

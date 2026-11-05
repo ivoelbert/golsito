@@ -54,6 +54,7 @@ export function buildBuildings(ctx, P) {
     col.box(x - 1.25, z - 6, x + 1.25, z + 6);
   }
   reserveRect(-310, -458, -250, -334);
+  for (const [x, z, r] of ctx.reserved || []) reserveCircle(x, z, r); // shop lots
 
   function fits(f, minEdge, okDistrict) {
     const pts = [...corners(f), [f.cx, f.cz]];
@@ -71,7 +72,11 @@ export function buildBuildings(ctx, P) {
   }
   // ground under a footprint: front-door height, and how far the box must reach down
   const groundOf = (f) => { const cs = corners(f), fx = f.cx + Math.sin(f.rot) * f.d / 2, fz = f.cz + Math.cos(f.rot) * f.d / 2, yF = heightAt(fx, fz); return { yF, sink: yF - Math.min(yF, ...cs.map(([x, z]) => heightAt(x, z))) + 0.4 }; };
-  const place = (f, g) => { const { yF } = groundOf(f); g.position.set(f.cx, yF, f.cz); g.rotation.y = f.rot; chunk(f.cx, f.cz).g.add(g); count++; return g; };
+  const place = (f, g) => {
+    const { yF, sink } = groundOf(f); g.position.set(f.cx, yF, f.cz); g.rotation.y = f.rot; count++;
+    if (ctx.bchunk) { ctx.bchunk(f.cx, f.cz).g.add(g); ctx.addBuilding(g, f.cx, f.cz, yF - sink); } else chunk(f.cx, f.cz).g.add(g);
+    return g;
+  };
   const worldOf = (g, x, y, z) => new T.Vector3(x, y, z).applyMatrix4(g.updateMatrixWorld() || g.matrixWorld);
 
   /* ---------- styles (local frame: front face at +Z) ---------- */

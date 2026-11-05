@@ -120,7 +120,8 @@ export function buildCars() {
       for (let k = 6; k >= 1; k--) full.push([-half[k][0], half[k][1]]);
       return full; // 14 points [z, y]
     };
-    const NR = 14, pos = [], uv = [], groups = [[], [], [], [], []]; // paint, glass, under, bumper, trim
+    const NR = 14, pos = [], uv = [], groups = [[], [], [], [], []], groupsO = [[], [], [], [], []]; // paint, glass, under, bumper, trim (+ open-hatch copy)
+    const hx = sp.rg[1]; // the hatch hinge (top of the rear glass)
     st.forEach((x) => ring(x).forEach(([z, y]) => { pos.push(x, y, z); uv.push(x, y); }));
     const inR = (x, r) => r && x > r[0] && x < r[1];
     const matFor = (type, xm) => {
@@ -134,24 +135,28 @@ export function buildCars() {
       const xm = (st[i] + st[i + 1]) / 2;
       for (let k = 0; k < NR; k++) {
         const a = i * NR + k, b = i * NR + ((k + 1) % NR), c = (i + 1) * NR + ((k + 1) % NR), d = (i + 1) * NR + k;
-        groups[matFor(k <= 6 ? k : 13 - k, xm)].push(a, c, b, a, d, c);
+        const type = k <= 6 ? k : 13 - k, m = matFor(type, xm);
+        groups[m].push(a, c, b, a, d, c);
+        if (!(xm < hx && (type === 5 || type === 6))) groupsO[m].push(a, c, b, a, d, c);
       }
     }
-    const cap = (i, flip) => {
-      const b0 = pos.length / 3, r = ring(st[i]), x = st[i];
-      const cy = r.reduce((s, p) => s + p[1], 0) / r.length;
+    const cap = (i, flip, targets, pick) => {
+      const b0 = pos.length / 3, r0 = ring(st[i]), x = st[i], r = pick ? pick.map((j) => r0[j]) : r0, n = r.length;
+      const cy = r.reduce((s, p) => s + p[1], 0) / n;
       pos.push(x, cy, 0); uv.push(0, 0);
       r.forEach(([z, y]) => { pos.push(x, y, z); uv.push(0, 0); });
-      for (let k = 0; k < NR; k++) { const p = b0 + 1 + k, q = b0 + 1 + ((k + 1) % NR); groups[0].push(...(flip ? [b0, q, p] : [b0, p, q])); }
+      for (let k = 0; k < n; k++) { const p = b0 + 1 + k, q = b0 + 1 + ((k + 1) % n); for (const G of targets) G[0].push(...(flip ? [b0, q, p] : [b0, p, q])); }
     };
-    cap(0, false); cap(st.length - 1, true);
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    const idx = []; let start = 0;
-    groups.forEach((g, m) => { if (g.length) { geo.addGroup(start, g.length, m); idx.push(...g); start += g.length; } });
-    geo.setIndex(idx); geo.computeVertexNormals();
-    return { geo, top, belt, plan, bot, HW, R };
+    cap(0, false, [groups]); cap(0, false, [groupsO], [0, 1, 2, 3, 11, 12, 13]); cap(st.length - 1, true, [groups, groupsO]);
+    const mk = (gs) => {
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      const idx = []; let start = 0;
+      gs.forEach((g, m) => { if (g.length) { geo.addGroup(start, g.length, m); idx.push(...g); start += g.length; } });
+      geo.setIndex(idx); geo.computeVertexNormals(); return geo;
+    };
+    return { geo: mk(groups), geoOpen: mk(groupsO), top, belt, plan, bot, HW, R, hx, y3: ring(0)[3][1] };
   }
 
   /* ---------- decal painter (normalized x for front/rear, meters for y) ---------- */
@@ -364,7 +369,7 @@ export function buildCars() {
     const under = P.mat(e, { color: 0x0c0a10 });
     const trim = P.mat(e, { color: 0x111015, envMap: ENV, envAmt: 0.15 });
     const bump = sp.bumperColor ? P.mat(e, { color: sp.bumperColor, envMap: ENV, envAmt: 0.12 }) : paint;
-    inner.add(new T.Mesh(body.geo, [paint, glass, under, bump, trim]));
+    const bodyMesh = new T.Mesh(body.geo, [paint, glass, under, bump, trim]); inner.add(bodyMesh);
     const decalMat = ([m, em]) => P.mat(e, { map: m, emap: em, emBoost: 2.2, alphaTest: 0.5, envMap: ENV, envAmt: 0.25, spec: 0.6 });
     const rd = new T.Mesh(new T.PlaneGeometry(r0.hw * 2, r0.y1 - r0.y0), decalMat(rear));
     rd.rotation.y = -Math.PI / 2; rd.position.set(-0.004, (r0.y0 + r0.y1) / 2, 0); inner.add(rd);
@@ -403,7 +408,65 @@ export function buildCars() {
       const rim = new T.Mesh(new T.CircleGeometry(R * 0.99, 16), rimM); rim.position.z = s * (tw / 2 + 0.003); if (s < 0) rim.rotation.y = Math.PI; wg.add(rim);
       inner.add(wg); wheels.push(wg);
     }
-    return { g, wheels, R };
+    return { g, wheels, R, ref: { sp, body, inner, bodyMesh, rd, glass, trim, gear: {} } };
+  }
+
+  /* ---------- the build you can see: open hatch + trunk tub + sub wall, roof horns, generator exhaust ---------- */
+  const quads = (list) => { // list of [a,b,c,d] corner arrays → one geometry
+    const pos = [], idx = [];
+    for (const q of list) { const b = pos.length / 3; q.forEach((p) => pos.push(...p)); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Array((pos.length / 3) * 2).fill(0), 2));
+    g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  function makeLid(ref, e, paint) {
+    const { body, sp, inner } = ref, hx = body.hx, yH = body.top(hx), x1 = 0.03, y1 = body.top(x1), y3 = body.y3, Wd = 2 * (body.HW * body.plan(0.25) - sp.tumble * 0.45);
+    const pivot = new T.Group(); pivot.position.set(hx, yH, 0); inner.add(pivot);
+    const seg = (xa, ya, xb, yb, mat, th = 0.035) => {
+      const L = Math.hypot(xb - xa, yb - ya), a = Math.atan2(yb - ya, xb - xa), m = new T.Mesh(new T.BoxGeometry(L, th, Wd), mat);
+      m.rotation.z = a; m.position.set((xa + xb) / 2 - hx, (ya + yb) / 2 - yH, 0); pivot.add(m); return m;
+    };
+    seg(hx, yH, x1, y1, ref.glass); seg(x1, y1, 0, y3, paint);
+    const strip = new T.Mesh(new T.BoxGeometry(0.02, 0.05, Wd * 0.9), P.mat(e, { color: 0xff2030, lit: false, boost: 2.2 }));
+    strip.position.set(x1 * 0.5 - hx - 0.02, (y1 + y3) / 2 - yH, 0); pivot.add(strip);
+    pivot.visible = false; return pivot;
+  }
+  function makeTub(ref, e, wall, wallMat) {
+    const { body, sp, inner } = ref, hx = body.hx;
+    const wx = [hx + 0.1, (sp.door[0] + hx) / 2 + 0.25, sp.door[0] + 0.3][wall];
+    const yF = body.bot(0.4) + 0.1, wIn = (x) => body.HW * body.plan(x) - sp.tumble * 0.9 - 0.04, yT = (x) => body.top(x) - 0.05;
+    const L = [], N = 10;
+    for (let i = 0; i < N; i++) {
+      const xa = 0.02 + ((wx - 0.02) * i) / N, xb = 0.02 + ((wx - 0.02) * (i + 1)) / N;
+      L.push([[xa, yF, -wIn(xa)], [xb, yF, -wIn(xb)], [xb, yF, wIn(xb)], [xa, yF, wIn(xa)]]);                                       // floor
+      for (const s of [-1, 1]) L.push([[xa, yF, s * wIn(xa)], [xb, yF, s * wIn(xb)], [xb, yT(xb), s * wIn(xb)], [xa, yT(xa), s * wIn(xa)]]); // sides
+      if (xa >= hx - 0.02) L.push([[xa, yT(xa), -wIn(xa)], [xa, yT(xa), wIn(xa)], [xb, yT(xb), wIn(xb)], [xb, yT(xb), -wIn(xb)]]);       // ceiling
+    }
+    const g = new T.Group(); inner.add(g);
+    g.add(new T.Mesh(quads(L), P.mat(e, { color: 0x221c2a, side: T.DoubleSide })));
+    const ww = 2 * wIn(wx), wh = yT(wx) - yF, w = new T.Mesh(new T.PlaneGeometry(ww, wh), wallMat);
+    w.rotation.y = -Math.PI / 2; w.position.set(wx - 0.005, yF + wh / 2, 0); g.add(w);
+    const lamp = new T.Mesh(new T.BoxGeometry(0.03, 0.03, ww * 0.8), P.mat(e, { color: 0xff4fa3, lit: false, boost: 2.4 }));
+    lamp.position.set((hx + wx) / 2, yT((hx + wx) / 2) - 0.02, 0); g.add(lamp);
+    g.visible = false; return g;
+  }
+  function makeHorns(ref, e) {
+    const { body, sp, inner } = ref, x = sp.rearOH + sp.wb * 0.42, g = new T.Group(); g.position.set(x, body.top(x) + 0.03, 0); inner.add(g);
+    const metal = P.mat(e, { color: 0x2a2830, envMap: ENV, envAmt: 0.3 }), horn = P.mat(e, { color: 0xf2c12e, envMap: ENV, envAmt: 0.6, spec: 0.7, side: T.DoubleSide });
+    const rack = new T.Mesh(new T.BoxGeometry(1.0, 0.05, 1.25), metal); rack.position.y = 0.04; g.add(rack);
+    for (const lvl of [0, 1]) for (let k = 0; k < 4; k++) {
+      const z = (k - 1.5) * 0.3, y = 0.22 + lvl * 0.3, h = new T.Mesh(new T.CylinderGeometry(0.15, 0.04, 0.6, 10, 1, true), horn);
+      h.rotation.z = Math.PI / 2; h.rotation.x = (k - 1.5) * 0.12; h.position.set(-0.1 + lvl * 0.06, y, z); g.add(h);
+      const drv = new T.Mesh(new T.BoxGeometry(0.16, 0.14, 0.14), metal); drv.position.set(0.25 + lvl * 0.06, y, z); g.add(drv);
+    }
+    g.visible = false; return g;
+  }
+  function makeGen(ref, e) {
+    const { body, sp, inner } = ref, x = (sp.door[0] + sp.door[1]) / 2 + 0.2, zSide = -(body.HW * body.plan(x) + 0.04), g = new T.Group(); inner.add(g);
+    const pipe = new T.Mesh(new T.CylinderGeometry(0.035, 0.04, 0.9, 6), P.mat(e, { color: 0x8a8a96, envMap: ENV, envAmt: 0.8 }));
+    pipe.position.set(x, body.belt(x) + 0.4, zSide); g.add(pipe);
+    const capM = new T.Mesh(new T.CylinderGeometry(0.06, 0.04, 0.06, 6), P.mat(e, { color: 0x18161c })); capM.position.set(x, body.belt(x) + 0.87, zSide); g.add(capM);
+    const smoke = A.halo(0x6a6a7a, 0.7, 0.55); smoke.material.blending = T.NormalBlending; smoke.position.set(x, body.belt(x) + 1.1, zSide); g.add(smoke);
+    g.userData.smoke = smoke; g.userData.y0 = smoke.position.y; g.visible = false; return g;
   }
 
   // A car "slot" in a scene: stays put while the model inside it is swapped.
@@ -417,13 +480,25 @@ export function buildCars() {
     const glow = new T.Mesh(A.plane(1, 1, 1, 1), glowMat); glow.position.y = 0.03; glow.renderOrder = 2; root.add(glow);
     const light = { pos: new T.Vector3(), color: new T.Color(cfg.glow ?? 0xff3fb4), range: 5, intensity: 0.9 };
     const cache = {}; let model = null;
+    const gear = { wall: null, roof: false, gen: false, open: 0 }; let wallMat = null;
+    const applyGear = () => {
+      if (!model) return; const ref = model.ref, G = ref.gear, open = gear.wall !== null && gear.open > 0.002;
+      if (gear.roof && !G.horns) G.horns = makeHorns(ref, e);
+      if (gear.gen && !G.gen) G.gen = makeGen(ref, e);
+      if (G.horns) G.horns.visible = gear.roof; if (G.gen) G.gen.visible = gear.gen;
+      if (open && !G.lid) G.lid = makeLid(ref, e, paint);
+      if (open && wallMat && !G['tub' + gear.wall]) G['tub' + gear.wall] = makeTub(ref, e, gear.wall, wallMat);
+      ref.bodyMesh.geometry = open ? ref.body.geoOpen : ref.body.geo; ref.rd.visible = !open;
+      if (G.lid) { G.lid.visible = open; G.lid.rotation.z = -1.55 * gear.open; }
+      for (const w of [0, 1, 2]) if (G['tub' + w]) G['tub' + w].visible = open && gear.wall === w;
+    };
     const s = {
       root, tilt, light, glow, wheels: [], id: null,
       setModel(id) {
         if (model) holder.remove(model.g);
         const key = id + '|' + plate; s.id = id;
         model = cache[key] || (cache[key] = buildModel(e, id, paint));
-        holder.add(model.g); s.wheels = model.wheels;
+        holder.add(model.g); s.wheels = model.wheels; applyGear();
         const sp = SPECS[id]; glow.scale.set(sp.W + 1.5, 1, sp.L + 1.7); shadow.scale.set(sp.W + 0.5, 1, sp.L + 0.6);
       },
       setPaint(c) { paint.uniforms.uColor.value.set(c); },
@@ -435,6 +510,12 @@ export function buildCars() {
       spin(d) { for (const w of s.wheels) w.rotation.z -= d / model.R; },
       steer(a) { if (model) { model.wheels[2].rotation.y = a; model.wheels[3].rotation.y = a; } },
       refresh() { if (s.id) s.setModel(s.id); },
+      // what's installed: wall = trunk build size (0 box, 1 rear-seat delete, 2 full hatch) or null, roof horns, generator
+      setGear(o) { Object.assign(gear, o); applyGear(); },
+      setOpen(a) { if (Math.abs(a - gear.open) > 1e-4) { gear.open = a; applyGear(); } },
+      // the sub wall textures (canvases redrawn by the trunk code)
+      setWall(map, emap) { if (!wallMat) wallMat = P.mat(e, { map, emap, emBoost: 2.6 }); else { wallMat.uniforms.map.value = map; wallMat.uniforms.emap.value = emap; } applyGear(); },
+      smoke(t) { const gg = model?.ref.gear.gen; if (gg?.visible) { const sm = gg.userData.smoke, k = (t * 1.3) % 1; sm.position.y = gg.userData.y0 + k * 0.8; sm.material.opacity = 0.55 * (1 - k); sm.scale.setScalar(0.5 + k * 1.2); } },
       sync() { root.updateMatrixWorld(); light.pos.set(0, 0.12, 0).applyMatrix4(root.matrixWorld); },
     };
     s.setModel(cfg.model); s.setGlow(cfg.glow);

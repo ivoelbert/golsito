@@ -1,6 +1,6 @@
 # Golsito
 
-A PS1/PS2-style driving game set in a small neon coastal city at dusk. You drive a cheap tuned hatchback, and the game is (eventually) about building the most ridiculous car sound system possible.
+A PS1/PS2-style driving game set in a small neon coastal city at dusk. You drive a cheap tuned hatchback and build the most ridiculous car sound system possible: blast people on the street until they dance and pay, then spend it on louder gear.
 
 ## Run it
 
@@ -20,10 +20,17 @@ npm run build    # production build in dist/
 | `?at=x,z,heading` | Drops the car at a spot, heading in degrees (0 = north). Try `?state=drive&at=-60,-232,-90` (Barrio Color) or `?state=drive&at=470,-40,90` (El Mirador) |
 | `?cam=x,y,z,yaw,pitch` | Starts in the free camera at that pose (degrees). Try `?state=drive&cam=-470,110,30,-90,-18` (the city from the sea) |
 | `?vol=40&eq=MEGA BASS&loud=1` | Presets the stereo. Try `?state=drive&at=-271,-17,90&vol=30` (parked next to the surfers) |
+| `?build=m3` | Gives you the recommended build at a milestone (`m0`–`m6`, `m7` = maxed out pirate build) |
+| `?cash=5000` | Sets your cash |
+| `?trunk=1` | Starts with the trunk open (needs a trunk build) |
+| `?shop=woofer` | Opens a shop right away (`woofer`, `chapa`, `rayo`, `pirata`, or `trunk` for the trunk editor). Try `?state=drive&build=m5&shop=trunk` |
+| `?diff=hard` | Plays on a difficulty (`easy`, `normal`, `hard`) without touching your save |
+| `?mission=1` | Maxed-out car with half the city won over: the "make the whole city dance" mission |
+| `?finale=1` | Maxed-out car, every crowd won over, parked by the FM Bolinha crew with the trunk open and the knob all the way up. `?finale=go` starts the earthquake right away |
 
-In dev, `window.__golsito` exposes `crowds`, `stereo`, `vehicle` and `hud` for the console.
+In dev, `window.__golsito` exposes `crowds`, `stereo`, `vehicle`, `hud`, `build`, `trunk`, `finale`, `fans`, `applyBuild()` and `refreshGoal()` for the console.
 
-Your profile (name, plate, car, volume) is saved in `localStorage` under `golsito.profile.v1`. Clear it to see the onboarding again.
+Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you've won over, run stats) is saved in `localStorage` under `golsito.profile.v1`. Clear it to see the onboarding again. Bumping `PROG` in `main.js` resets everyone's progress.
 
 ## Controls
 
@@ -34,7 +41,9 @@ Your profile (name, plate, car, volume) is saved in `localStorage` under `golsit
 | A D / ← → | Steer |
 | Space | Handbrake (drift) |
 | Q / E | Radio preset (previous / next) |
-| Mouse | The stereo under the car: drag or scroll the knob for volume (click it to mute), EQ, LOUD, SRC, presets 1–6 |
+| Mouse | The stereo under the car: drag or scroll the knob for volume (click it to mute), EQ, LOUD, SRC, TRUNK, presets 1–6 |
+| T | Open / close the trunk (parked; driving off slams it shut). Doubles the trunk's power |
+| Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |
 | C | Camera (chase / far / bumper) |
 | F | Free camera: WASD move, click + mouse (or arrows) look, E / Q up and down, Shift fast, F to go back |
@@ -56,25 +65,82 @@ All of it lives in `world/plan.js` (coastline, terrain, districts, streets). The
 
 ## Crowds
 
-Around the city, 22 small groups of people hang out, and every group has a minimum loudness. Park near them with music loud enough and they dance, cheer, and pay: a reward, then three tips. They pay again after 4 minutes. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish).
+Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the bar on their tag) and they cheer, talk and pay, then tip a few times if you stay. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish).
 
-- **Loudness is in game dB**, set by the head unit, the knob, EQ and LOUD (not by your speakers). The stock CD-2000 gives 112.5 dB at vol 30 (clean) and 120 dB maxed out (vol 40 + MEGA BASS + LOUD, clipping hard). It drops 6 dB every time you double the distance from 7 m.
-- **Who wants what** (each group rolls its own number in the range):
+The first time a group dances for you they pay the full reward and become fans (remembered in your save). Fans tip 25% of it when you come back, at most every 4 minutes: a fallback if you're short on cash, not a farm.
 
-  | Group | Where | dB | Pays |
-  |---|---|---|---|
-  | Surfers | the beach | 104–110 | $30–50 |
-  | Tourists | La Rambla, El Faro | 108–114 | $45–65 |
-  | Abuelas | Rambla benches, Barrio Color | 112–118 | $60–80 |
-  | Kiosk crew | Centro corners, Pasaje Neón | 121–126 | $90–110 |
-  | Cumbia kids | Barrio Color | 124–132 | $100–130 |
-  | Bailanta crew | Plaza de la Fuente | 128–136 | $115–145 |
-  | Car meet | El Mirador | 132–140 | $130–160 |
-  | Port workers | El Puerto | 136–144 | $145–175 |
-  | FM Bolinha crew | the antenna on Barrio Alto | 145–150 | $175–195 |
+- **Loudness is shown in watts**, which grow linearly and get absurd fast. Under the hood it's still dB (+3 dB = 2× the watts, +10 dB = 10×), and the HUD shows the dB in small print. All of this lives in `game/loud.js`.
+- **The stock CD-2000** puts out about 36 W at vol 30 (clean) and 200 W maxed out (vol 40 + MEGA BASS + LOUD, clipping hard). The faceplate says "5000W PMPO", of course.
+- **Distance:** within 7 m a crowd gets all of it. Twice as far, they get a quarter. Each tag shows what the group needs and what reaches them from where you are ("you: 18 W").
+- **Who wants what.** Nothing is random: every group always needs the same amount, set by the **difficulty** you pick when you start (and can change in the pause menu). The first three kinds want stock-stereo levels; every other kind belongs to a milestone (see the ladder below) and sits between what the previous upgrade and that upgrade can do maxed out. The difficulty picks where in that band:
+  - **Easy**: well under the top. A decent volume does it, no trunk tricks needed, and some groups of each kind already dance one upgrade early.
+  - **Normal**: spread through the band. The pickiest group of each kind wants the knob maxed with MEGA BASS (and the trunk open, once you have one).
+  - **Hard**: right under the top. Everything maxed, trunk open, parked within 7 m.
+
+  Rewards don't change with the difficulty (they come from the Normal need, growing with watts^0.6), so the money is the same on every setting.
+
+  | Group | How many | Where | Easy | Normal | Hard | Pays |
+  |---|---|---|---|---|---|---|
+  | Surfers | 3 | the beach | 3–9.3 W | 6.5–16 W | 12–19 W | $35–60 |
+  | Tourists | 3 | La Rambla, El Faro | 8.1–23 W | 17–40 W | 31–48 W | $65–100 |
+  | Abuelas | 3 | Rambla benches, Barrio Color | 19–59 W | 42–100 W | 77–110 W | $110–180 |
+  | Kiosk crew | 4 | Centro corners, Pasaje Neón | 120–350 W | 250–580 W | 450–670 W | $310–520 |
+  | Cumbia kids | 4 | Barrio Color | 0.44–1.2 kW | 0.9–2 kW | 1.6–2.4 kW | $680–1,100 |
+  | Bailanta crew | 4 | Plaza de la Fuente, Pasaje Neón, Calle Casino | 1.7–3.8 kW | 3–5.6 kW | 4.6–6.3 kW | $1,400–2,000 |
+  | Car meet | 3 | El Mirador, Av. del Sur | 4.6–9.8 kW | 7.8–14 kW | 11–16 kW | $2,500–3,500 |
+  | Port workers | 3 | El Puerto | 11–27 kW | 20–44 kW | 35–50 kW | $4,300–7,000 |
+  | Murga Los Sordos | 3 | La Rambla, the Diagonal's far end, Punta del Faro | 41–70 kW | 60–92 kW | 81–99 kW | $8,400–11,000 |
 
   The stock stereo maxed out can only please the first three.
 - Code: `world/people.js` (spots, rules, instanced bodies and dances) and `ui/dialogue.js` (subtitles, tags over the groups, the "+$" popups). Lines live in `LINES` in `people.js`.
+
+## Progression: shops, parts, the trunk
+
+You start with $0 and the stock CD-2000 (200 W maxed out). The hint under your cash always says what to buy next and where.
+
+**Four shops**, each a storefront with a glowing pad out front (stop on it, press Enter). They're colored dots on the minimap:
+
+| Shop | Where | Sells |
+|---|---|---|
+| **Woofer King** (cyan) | Av. Independencia, by the plaza | head units, door speakers, 6×9s, bass tube, subs, amps |
+| **Chapa y Bajo** (pink) | Calle Marea, Barrio Color | trunk builds (the grid space) |
+| **Baterías El Rayo** (yellow) | Av. del Puerto | batteries, capacitor, high-output alternator |
+| **Sonido Pirata** (green) | Calle Grúa, behind the containers | the absurd stuff: roof PA horns, a diesel generator, 40 kW amps, 21" subs, the DSP-666 head unit |
+
+**The ladder.** Each milestone opens up the next crowd tier:
+
+| # | Buy | Cost | Power (max) | Unlocks |
+|---|---|---|---|---|
+| – | stock CD-2000 | – | 200 W | surfers, tourists, abuelas |
+| 1 | door speakers + 6×9 rear deck | $600 | 700 W | kiosk crew |
+| 2 | MP3-9000 head unit + bass tube | $1,450 | 2.5 kW | cumbia kids |
+| 3 | trunk box (4×3) + 12" sub + 2 kW amp + 100Ah battery | $2,800 | 6.5 kW* | bailanta crew |
+| 4 | rear-seat delete (6×4) + 15" + 5 kW amp + AGM | $5,500 | 16.5 kW* | car meet |
+| 5 | full hatch (8×5) + 18" + 20 kW amp + lithium | $9,000 | ~53 kW* | port workers |
+| 6 | roof PA horns + generator (pirate) | $13,000 | ~100 kW* | Murga Los Sordos |
+| 7 | DSP-666 + two 21" subs + two 40 kW amps (pirate; sell the old trunk parts) | ~$19,300 net | ~213 kW* | the loudest car in the city → [the endgame](#the-endgame) |
+
+\* with the trunk open. A small economy sim (players go for the best-paying groups they can reach, in a semi-random order, and buy as soon as they can afford the next milestone) shows each milestone needs about 2–4.5 new groups, roughly two thirds to three quarters of each new tier, and never a revisit. The whole ladder costs about $51.6k; the city pays about $67k the first time around (plus tips), so when your car is maxed there are still about 9 crowds left for the endgame mission on Normal.
+
+**Cabin parts** (head unit, door speakers, rear deck, bass tube, roof horns) just add watts. Buying a better one trades the old one in for half.
+
+**The trunk** is a grid (Diablo-style). Subs, amps and batteries each take a shape (12" = 2×2, 15" = 3×3, 18"/21" = 4×4, amps are bars, batteries 1×2 or 2×2) and can be rotated. The trunk only puts out the *weakest* of three numbers: what the **subs** can take, what the **amps** can push, and what the **electrics** can feed (1 kW stock alternator + batteries, the HO alternator, or the generator). The editor shows the three bars and which one is holding you back. Space is tight, so moving up means selling old parts back for half. Buying a part auto-places it, re-packing the trunk if that's what it takes. Rearrange it in any shop ("Your trunk" tab) or from the pause menu.
+
+**Open the trunk** (T, parked) and the trunk's output doubles. The hatch lifts and you see your actual wall of subs, drawn from the grid layout.
+
+**It never gets cleaner.** Every tier drives the clipper harder and adds its own dirt: speakers and cheap subs rattle the panels (a buzz that follows the bass), subs add a 42 Hz boom, the roof horns add a honky mid peak, the generator chugs under everything. The car bounces more on kicks, the head unit faceplate changes (blue CD-2000 → red MP3-9000 → green DSP-666), past ~13 kW the street lights around you sag on every kick, and if your amps want more than your electrics can give, the underglow browns out.
+
+Code: `game/parts.js` (catalog, the power math, the grid, buying/selling, what to buy next), `world/shops.js` (the storefronts and pads), `ui/shop.js` (the shop screen), `ui/trunk.js` (the grid editor + the sub-wall drawing), the trunk/roof visuals in `engine/cars.js`.
+
+## The endgame
+
+1. **The loudest car in the city.** Once nothing you can buy makes the car any louder (milestone 7, ~213 kW with the trunk open), the FM Bolinha DJ comes on the radio. Your mission: **make the whole city dance**. The line under your cash counts the crowds you've won over (x/30), and the ones still missing blink on the minimap (pinned to its edge when they're off the map).
+2. **The FM Bolinha crew** hangs out at the antenna on Barrio Alto. They don't pay, and until both conditions are met they only tell you what's missing. Once every crowd has danced for you, the antenna blinks on the map.
+3. **MAX IT.** Park next to them with the knob all the way up and the trunk open. A big green bar ("THE WHOLE CITY IS LISTENING") fills over 14 seconds (crowds take 6), and the whole city starts dancing wherever they are. Drop the volume or close the trunk and it drains.
+4. **The earth dances** (~25 s). The camera flies back and up, faster and faster. Waves roll out through the ground from your car, every building sways, then crumbles into a pile when the shock reaches it (the ones near you first, the port last). You get dust, crashes, lights flickering out and a deep rumble. Then it fades to white.
+5. **The end screen**: power, crowds, cash earned, time on the street, difficulty. "Keep cruising" puts the city back up and drops you where you were. Turn it down and max it again for an encore.
+
+The collapse runs in the vertex shader. Buildings are merged into their own chunks with an `aBld` attribute (lowest point, center, seed) and a `USE_BLD` material variant (`engine/merge.js`, `PS1.variant`). `quake()` in `engine/ps1.js` uses the shared `uQuake` uniform (time, intensity, epicenter) to time each building's collapse from its distance to the epicenter. `game/finale.js` mirrors the same timing on the CPU for the dust and crash sounds, and flies the camera.
 
 ## How it's built
 
@@ -96,14 +162,18 @@ src/
   world/sky.js         dusk sky, sun, clouds, far skyline, sea
   world/garage.js      the car-picker set outside the audio shop
   world/people.js      the crowds: where they stand, how loud they want it, dancing, paying
+  world/shops.js       the four shops: storefronts, forecourts, the glowing pads
+  game/parts.js        everything you can buy, the power math (subs / amps / electrics), the trunk grid
+  game/loud.js         watts ↔ dB, distance falloff, number + money formatting
+  game/finale.js       the endgame: the FM crew's MAX IT bar, the earthquake camera, dust, lights out, the fade
   game/                input, vehicle physics, chase camera, traffic
   audio/audio.js       engine synth, sfx, and the car stereo chain (bass shelf → drive → output)
   audio/radio.js       placeholder synth radio (two stations) feeding the stereo
-  ui/                  HUD (minimap, speed, SPL meter), the head unit, subtitles + crowd tags, menu screens
+  ui/                  HUD (minimap, speed, power meter, next-upgrade hint), the head unit, subtitles + crowd tags, the shop screen, the trunk editor, menu screens
 ```
 
 All textures are generated in code at PS1/PS2 sizes; there are no image assets. The look settings (resolution, bloom, color depth…) live in `PS1.S` in `engine/ps1.js`.
 
 ### The car stereo
 
-Music doesn't go straight to your speakers. It runs through `AudioSys.stereo` (`input → bass → drive → output`) and then through a safety limiter. The HUD's SPL meter reads the stereo's output. Upgrades will push the bass shelf, the waveshaper drive and the gain until everything clips.
+Music doesn't go straight to your speakers. It runs through `AudioSys.stereo` (`EQ → boom → honk → volume + drive → clipper → makeup`, plus a rattle branch) and then through a safety limiter. `setGrime()` (fed by `grime()` in `parts.js`) pushes the drive, the clipper curve, the boom, the honk and the rattle as your build grows. The HUD's power meter shows the build's rating (watts), not the audio level.

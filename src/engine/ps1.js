@@ -50,21 +50,23 @@ const PS1_ = {};
       uGround: { value: new T.Color(o.ground ?? 0x140a18) },
       uFogColor: { value: new T.Color(o.fogColor ?? 0x2a1040) },
       uFogNear: { value: o.fogNear ?? 20 }, uFogFar: { value: o.fogFar ?? 140 }, uFogMul: { value: 1 },
+      uQuake: { value: new T.Vector4(0, 0, 0, 0) }, // the finale: (seconds since it started, intensity 0..1, epicenter x, z)
+      uGlowMul: { value: 1 },                       // dims every light source at once (the city's power failing)
     };
     return { u, pool: [], fixed: [] };
   }
   // pool: static lights, nearest ones to `focus` win. fixed: always on (underglow, uplights...).
   function updateLights(e, focus) {
     const u = e.u; let n = 0;
-    const set = (L) => {
+    const set = (L, mul = 1) => {
       u.uLightPos.value[n].copy(L.pos);
-      u.uLightCol.value[n].copy(L.color).multiplyScalar(L.intensity ?? 1);
+      u.uLightCol.value[n].copy(L.color).multiplyScalar((L.intensity ?? 1) * mul);
       u.uLightRange.value[n] = L.range; n++;
     };
     for (const L of e.fixed) { if (n < MAXL) set(L); }
     if (e.pool.length && n < MAXL) {
       const arr = e.pool.map((L) => [L.pos.distanceToSquared(focus), L]).sort((a, b) => a[0] - b[0]);
-      for (const p of arr) { if (n >= MAXL) break; set(p[1]); }
+      for (const p of arr) { if (n >= MAXL) break; set(p[1], e.poolMul ?? 1); } // poolMul: the city's lights sag when a big system hits
     }
     for (; n < MAXL; n++) { u.uLightCol.value[n].setRGB(0, 0, 0); u.uLightPos.value[n].set(0, -9999, 0); }
   }
@@ -77,14 +79,44 @@ const PS1_ = {};
   uniform vec3 uAmbient; uniform vec3 uSky; uniform vec3 uGround;
   uniform float uFogNear; uniform float uFogFar; uniform float uFogMul;
   uniform vec2 uUvOff; uniform vec2 uUvScale; uniform float uSpec;
+  uniform vec4 uQuake; uniform float uQuakeOn;
+  #ifdef USE_BLD
+    attribute vec4 aBld; // merged buildings: (lowest point, center x, center z, seed > 0)
+  #endif
   varying vec3 vUvw; varying vec3 vLight; varying float vFog; varying vec3 vCol;
   varying vec3 vRefl; varying float vFres; varying vec3 vSpec;
+  float qHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  // The finale (game/finale.js): waves roll out through the ground from the epicenter (your car), buildings sway,
+  // then each one crumbles into a pile when the shock reaches it. The timing formula is mirrored on the CPU for the dust.
+  vec4 quake(vec4 wp, vec4 b) {
+    float q = uQuake.x, I = uQuake.y; bool bld = b.w > 0.0;
+    vec2 at = bld ? b.yz : wp.xz;                                   // a building rides the wave as one piece
+    float d = length(at - uQuake.zw);
+    float wave = sin(d * 0.045 - q * 3.2) * 3.4 * I * smoothstep(14.0, 40.0, d) * smoothstep(q * 70.0 + 30.0, q * 70.0 - 60.0, d);
+    if (bld) {
+      float s = b.w, h = max(0.0, wp.y - b.x), a = s * 6.2832;
+      float c = clamp((q - (1.5 + d / 70.0 + s * 2.5)) / (1.8 + s * 1.6), 0.0, 1.0); c *= c;
+      vec3 r = vec3(qHash(wp.xyz), qHash(wp.zyx + 3.1), qHash(wp.yxz + 7.7)) - 0.5;
+      float sway = sin(q * (6.0 + s * 5.0) + a) * I * 0.015 * h * (1.0 - c);
+      wp.xz += vec2(cos(a), sin(a)) * (sway + h * c * 0.3) + r.xz * c * min(h, 20.0) * 0.3;
+      wp.y = b.x + h * (1.0 - c * 0.94) + r.y * c * 2.5;
+    }
+    wp.y += wave;
+    return wp;
+  }
   void main() {
     vec4 lp = vec4(position, 1.0); vec3 ln = normal;
     #ifdef USE_INSTANCING
       lp = instanceMatrix * lp; ln = mat3(instanceMatrix) * ln;   // instanced meshes (crowds)
     #endif
     vec4 wp = modelMatrix * lp;
+    if (uQuake.y > 0.0 && uQuakeOn > 0.5) {
+      #ifdef USE_BLD
+        wp = quake(wp, aBld);
+      #else
+        wp = quake(wp, vec4(0.0));
+      #endif
+    }
     vec3 n = normalize(mat3(modelMatrix) * ln);
     vec3 V = normalize(wp.xyz - cameraPosition);
     vec3 L = uAmbient + mix(uGround, uSky, n.y * 0.5 + 0.5);
@@ -121,7 +153,7 @@ const PS1_ = {};
   uniform sampler2D map; uniform sampler2D emap; uniform float uHasMap; uniform float uHasEmap;
   uniform vec3 uColor; uniform vec3 uEmissive; uniform float uBoost; uniform float uLit; uniform float uEmBoost;
   uniform float uAlphaTest; uniform float uOpacity; uniform float uAdd; uniform float uFogOn; uniform vec3 uFogColor;
-  uniform sampler2D envMap; uniform float uEnvAmt; uniform float uSpec;
+  uniform sampler2D envMap; uniform float uEnvAmt; uniform float uSpec; uniform float uGlowMul;
   varying vec3 vUvw; varying vec3 vLight; varying float vFog; varying vec3 vCol;
   varying vec3 vRefl; varying float vFres; varying vec3 vSpec;
   void main() {
@@ -133,6 +165,7 @@ const PS1_ = {};
     vec3 surf = base * vLight * uLit;                                  // lit surfaces
     vec3 glow = base * uBoost * (1.0 - uLit) + uEmissive;              // light sources
     if (uHasEmap > 0.5) glow += texture2D(emap, uv).rgb * uEmBoost;
+    glow *= uGlowMul;
     if (uEnvAmt > 0.0) {                       // fake glossy reflection (sphere-ish env lookup)
       vec3 r = normalize(vRefl);
       vec2 euv = vec2(atan(r.z, r.x) * 0.15915 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31831 + 0.5);
@@ -157,6 +190,7 @@ const PS1_ = {};
       uAdd: { value: o.additive ? 1 : 0 }, uFogOn: { value: o.fog ?? 1 },
       uUvOff: { value: new T.Vector2(0, 0) }, uUvScale: { value: new T.Vector2(o.rx ?? 1, o.ry ?? 1) },
       envMap: { value: o.envMap || null }, uEnvAmt: { value: o.envMap ? (o.envAmt ?? 0.5) : 0 }, uSpec: { value: o.spec ?? 0 },
+      uQuakeOn: { value: o.quake ?? (o.fog === 0 ? 0 : 1) }, // the sky (unfogged) doesn't shake
     });
     const transparent = !!(o.additive || o.transparent || (o.opacity ?? 1) < 1);
     return new T.ShaderMaterial({
@@ -167,6 +201,16 @@ const PS1_ = {};
       blending: o.additive ? T.AdditiveBlending : T.NormalBlending,
       polygonOffset: !!o.po, polygonOffsetFactor: o.po ? -1 : 0, polygonOffsetUnits: o.po ? -o.po : 0,
     });
+  }
+
+  // Same material, compiled with extra defines (e.g. USE_BLD for merged buildings). Shares the uniforms object,
+  // so lights, fog and the quake stay in sync. Cached per material + key.
+  const VARIANTS = new WeakMap();
+  function variant(m, key, defines) {
+    if (!VARIANTS.has(m)) VARIANTS.set(m, {});
+    const c = VARIANTS.get(m); if (c[key]) return c[key];
+    const v = m.clone(); v.uniforms = m.uniforms; v.defines = { ...m.defines, ...defines }; v.userData = { key: (m.userData.key || '') + ':' + key };
+    return (c[key] = v);
   }
 
   /* ---------- post: bloom + quantize/dither ---------- */
@@ -244,6 +288,6 @@ const PS1_ = {};
     }
   }
 
-  Object.assign(PS1_, { S, PRESETS, MAXL, tex, refilter, textures, env, mat, updateLights, View });
+  Object.assign(PS1_, { S, PRESETS, MAXL, tex, refilter, textures, env, mat, variant, updateLights, View });
 }
 export const PS1 = PS1_;

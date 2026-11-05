@@ -80,8 +80,11 @@ export function makeFar(e, { seaY = 0, radius = 320 } = {}) {
   const sea = new T.Mesh(A.plane(2400, 2400, 16, 16, 12, 12), seaMat); sea.position.y = seaY; sea.frustumCulled = false; far.add(sea);
   return {
     far,
+    follow: 0, // 0..1: how much the sky rides up with the camera (the finale's flight); the sea always stays at sea level
+    seaDrop: 0, // m: the finale lowers the sea so the ground waves' troughs don't dip under it
     update(cam, t) {
-      far.position.set(cam.position.x, 0, cam.position.z);
+      const lift = Math.max(0, cam.position.y - 120, cam.position.y * this.follow);
+      far.position.set(cam.position.x, lift, cam.position.z); sea.position.y = seaY - lift - this.seaDrop; sky.visible = lift === 0;
       seaMat.uniforms.uUvOff.value.set(t * 0.015 + cam.position.x / 12, -cam.position.z / 12);
     },
   };

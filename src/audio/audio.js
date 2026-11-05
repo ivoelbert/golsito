@@ -1,5 +1,6 @@
 /* audio.js — Web Audio graph.
-   music ──► [CAR STEREO: input → EQ (bass / mid / treble) → VOLUME (pre-gain) → clipper → makeup → mute] ──► analyser ──► master ──► safety limiter ──► speakers
+   music ──► [CAR STEREO: input → EQ (bass / mid / treble) → boom (subs) → honk (roof horns) → VOLUME (pre-gain + drive) → clipper → makeup → mute] ──► analyser ──► master ──► safety limiter ──► speakers
+                                                                            └► rattle: the bass, squared off and band-passed = door panels buzzing ─┘
    engine / skid / crash / horn ──► sfx ──► master
    The head unit has a clean limit: turn it past that and the clipper squares the waveform off (CLIP light).
    That's the thing the game will let you upgrade (and abuse). The final limiter protects real ears. */
@@ -13,9 +14,11 @@ export const EQ_PRESETS = {
   POP: { bass: 3, mid: 1, treble: 3 },
   ROCK: { bass: 5, mid: -2, treble: 4 },
   'MEGA BASS': { bass: 13, mid: -3, treble: 1 },
+  BAILANTA: { bass: 11, mid: 5, treble: 6 },
+  'DESTRUCCIÓN': { bass: 16, mid: 7, treble: 9 },
 };
-// the head unit you have (upgrades will replace this)
-export const HEAD_UNITS = { 'CD-2000': { name: 'Woofer King CD-2000', cleanVol: 30, maxVol: 40, baseDb: 112 } };
+// how much louder each EQ makes the system (game dB, on top of the knob)
+export const EQ_BONUS = { FLAT: 0, POP: 0.5, ROCK: 1, 'MEGA BASS': 3, BAILANTA: 3.5, 'DESTRUCCIÓN': 4.5 };
 
 export class AudioSys {
   constructor() { this.ctx = null; this.volume = 0.7; this.levelSmoothed = 0; }
@@ -31,13 +34,20 @@ export class AudioSys {
     const s = this.stereo = {
       input: ctx.createGain(), bass: ctx.createBiquadFilter(), mid: ctx.createBiquadFilter(), treble: ctx.createBiquadFilter(),
       pre: ctx.createGain(), clip: ctx.createWaveShaper(), makeup: ctx.createGain(), mute: ctx.createGain(), output: ctx.createGain(),
+      boom: ctx.createBiquadFilter(), honk: ctx.createBiquadFilter(),
+      rLow: ctx.createBiquadFilter(), rDrive: ctx.createGain(), rShape: ctx.createWaveShaper(), rBand: ctx.createBiquadFilter(), rHigh: ctx.createBiquadFilter(), rOut: ctx.createGain(),
     };
+    s.boom.type = 'peaking'; s.boom.frequency.value = 42; s.boom.Q.value = 1.2; s.boom.gain.value = 0;
+    s.honk.type = 'peaking'; s.honk.frequency.value = 1100; s.honk.Q.value = 1.4; s.honk.gain.value = 0;
+    s.rLow.type = 'lowpass'; s.rLow.frequency.value = 150; s.rDrive.gain.value = 6; s.rShape.curve = clipCurve(3);
+    s.rBand.type = 'bandpass'; s.rBand.frequency.value = 2400; s.rBand.Q.value = 2; s.rHigh.type = 'highpass'; s.rHigh.frequency.value = 900; s.rOut.gain.value = 0;
     s.bass.type = 'lowshelf'; s.bass.frequency.value = 85; s.mid.type = 'peaking'; s.mid.frequency.value = 1000; s.mid.Q.value = 0.8;
     s.treble.type = 'highshelf'; s.treble.frequency.value = 5500; s.clip.curve = clipCurve(1.6); s.clip.oversample = '4x';
     s.makeup.gain.value = 1.6; s.output.gain.value = 1;
     this.preTap = ctx.createAnalyser(); this.preTap.fftSize = 512; this.preBuf = new Float32Array(512);
     this.analyser = ctx.createAnalyser(); this.analyser.fftSize = 1024; this.buf = new Float32Array(1024); this.freq = new Uint8Array(this.analyser.frequencyBinCount);
-    s.input.connect(s.bass); s.bass.connect(s.mid); s.mid.connect(s.treble); s.treble.connect(s.pre);
+    s.input.connect(s.bass); s.bass.connect(s.mid); s.mid.connect(s.treble); s.treble.connect(s.boom); s.boom.connect(s.honk); s.honk.connect(s.pre);
+    s.pre.connect(s.rLow); s.rLow.connect(s.rDrive); s.rDrive.connect(s.rShape); s.rShape.connect(s.rBand); s.rBand.connect(s.rHigh); s.rHigh.connect(s.rOut); s.rOut.connect(s.mute);
     s.pre.connect(s.clip); s.pre.connect(this.preTap); s.clip.connect(s.makeup); s.makeup.connect(s.mute); s.mute.connect(s.output);
     s.output.connect(this.analyser); this.analyser.connect(this.master);
     this.applyStereo();
@@ -69,16 +79,47 @@ export class AudioSys {
   noise(loop) { const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf; n.loop = loop; return n; }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   /* ---------- head unit controls ---------- */
-  // state: { vol 0..40, eq name, loud bool, mute bool }
-  setStereo(patch) { this.st = { ...(this.st || { vol: 18, eq: 'POP', loud: false, mute: false }), ...patch }; this.applyStereo(); return this.st; }
+  // state: { vol 0..maxVol, cleanVol, eq name, loud bool, mute bool, trunk bool (open) }
+  setStereo(patch) { this.st = { ...(this.st || { vol: 18, cleanVol: 30, eq: 'POP', loud: false, mute: false, trunk: false }), ...patch }; this.applyStereo(); return this.st; }
   applyStereo() {
-    if (!this.ctx) return; const s = this.stereo, st = this.st || this.setStereo({}), t = this.ctx.currentTime, unit = HEAD_UNITS['CD-2000'];
-    const eq = EQ_PRESETS[st.eq] || EQ_PRESETS.FLAT, loud = st.loud ? Math.max(0, 1 - st.vol / unit.cleanVol) : 0;
+    if (!this.ctx) return; const s = this.stereo, st = this.st || this.setStereo({}), t = this.ctx.currentTime, clean = st.cleanVol || 30, G = this.grime || { drive: 0, tier: 0 };
+    const eq = EQ_PRESETS[st.eq] || EQ_PRESETS.FLAT, loud = st.loud ? Math.max(0, 1 - st.vol / clean) : 0;
     s.bass.gain.setTargetAtTime(eq.bass + loud * 7, t, 0.03); s.mid.gain.setTargetAtTime(eq.mid, t, 0.03); s.treble.gain.setTargetAtTime(eq.treble + loud * 4, t, 0.03);
-    // the knob: unity gain into the clipper at the unit's clean limit (vol 30), +8 dB of "too much" at max (vol 40)
-    const db = st.vol <= 0 ? -120 : -24 + (st.vol / unit.cleanVol) * 24;
+    // the knob: unity gain into the clipper at the unit's clean limit, then "too much". Bigger systems drive it harder; an open trunk, harder still.
+    const db = st.vol <= 0 ? -120 : -24 + (st.vol / clean) * 24 + G.drive + (st.trunk ? 3 : 0);
     s.pre.gain.setTargetAtTime(Math.pow(10, db / 20), t, 0.04);
+    s.makeup.gain.setTargetAtTime(1.6 * Math.pow(10, (-G.tier * 1.5) / 20), t, 0.05);
     s.mute.gain.setTargetAtTime(st.mute ? 0 : 1, t, 0.02);
+  }
+  // what the gear does to the sound (see parts.js grime()): harder clipping, panel rattle, sub boom, horn honk, generator hum
+  setGrime(g) {
+    this.grime = g; if (!this.ctx) return; const s = this.stereo, t = this.ctx.currentTime;
+    if (this.clipK !== g.clipK) { this.clipK = g.clipK; s.clip.curve = clipCurve(g.clipK); }
+    s.rOut.gain.setTargetAtTime(g.rattle * 0.11, t, 0.1);
+    s.boom.gain.setTargetAtTime(g.boom * 12, t, 0.1);
+    s.honk.gain.setTargetAtTime(g.honk * 9, t, 0.1);
+    this.hum(g.hum > 0);
+    this.applyStereo();
+  }
+  // the generator riding shotgun: a diesel chug under everything
+  hum(on) {
+    const ctx = this.ctx; if (!ctx || !!this.humNodes === on) return;
+    if (on) {
+      const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain(), n = this.noise(true), ng = ctx.createGain();
+      o.type = 'square'; o.frequency.value = 46; lp.type = 'lowpass'; lp.frequency.value = 260; g.gain.value = 0.035; lfo.frequency.value = 8.5; depth.gain.value = 0.03; ng.gain.value = 0.25;
+      o.connect(lp); n.connect(ng); ng.connect(lp); lp.connect(g); lfo.connect(depth); depth.connect(g.gain); g.connect(this.sfx); o.start(); lfo.start(); n.start();
+      this.humNodes = [o, lfo, n, g];
+    } else { const [o, lfo, n, g] = this.humNodes; g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); [o, lfo, n].forEach((x) => x.stop(ctx.currentTime + 0.4)); this.humNodes = null; }
+  }
+  // the hatch: a creaky lift, or a slam
+  trunk(open) {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime;
+    if (open) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), bp = ctx.createBiquadFilter(); o.type = 'sawtooth'; bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 6;
+      o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(220, t + 0.45); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      o.connect(bp); bp.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 0.55);
+      setTimeout(() => this.crash(3), 480);
+    } else this.crash(6);
   }
   // how hard the clipper is being hit (1 = at the edge)
   clipLevel() {
@@ -142,6 +183,32 @@ export class AudioSys {
     // duck the stereo a little so they can be heard
     const out = this.stereo.output.gain; out.setTargetAtTime(0.5, ctx.currentTime, 0.05); out.setTargetAtTime(1, ctx.currentTime + secs + 0.2, 0.25);
   }
+  /* ---------- the finale ---------- */
+  // the big one: a falling sub drop and a crack, then the rumble takes over
+  boom() {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(22, t + 2.4);
+    g.gain.setValueAtTime(1.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 2.8); o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + 3);
+    this.crash(14);
+  }
+  // the ground itself: filtered noise + a wobbling 28 Hz sub + gravel grinding. level 0..1 (0 stops it)
+  quake(level) {
+    const ctx = this.ctx; if (!ctx) return; const t = ctx.currentTime;
+    if (!this.qk && level > 0) {
+      const n = this.noise(true), lp = ctx.createBiquadFilter(), g = ctx.createGain(), sub = ctx.createOscillator(), sg = ctx.createGain(), lfo = ctx.createOscillator(), ld = ctx.createGain();
+      const n2 = this.noise(true), bp = ctx.createBiquadFilter(), g2 = ctx.createGain(), out = ctx.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 90; lp.Q.value = 0.9; g.gain.value = 1.4; sub.frequency.value = 28; sg.gain.value = 0.5; lfo.frequency.value = 3.3; ld.gain.value = 0.35;
+      bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.8; g2.gain.value = 0.12; out.gain.value = 0;
+      n.connect(lp); lp.connect(g); g.connect(out); sub.connect(sg); sg.connect(out); lfo.connect(ld); ld.connect(sg.gain); n2.connect(bp); bp.connect(g2); g2.connect(out); out.connect(this.sfx);
+      [n, sub, lfo, n2].forEach((x) => x.start());
+      this.qk = { out, src: [n, sub, lfo, n2] };
+    }
+    if (!this.qk) return;
+    this.qk.out.gain.setTargetAtTime(Math.max(0, level), t, 0.3);
+    if (level <= 0) { const q = this.qk; this.qk = null; q.src.forEach((x) => x.stop(t + 1.5)); }
+  }
+  // everything (music included) to mult × the player's volume over `secs`
+  fadeTo(mult, secs) { if (this.master) this.master.gain.setTargetAtTime(this.volume * mult, this.ctx.currentTime, Math.max(0.01, secs / 3)); }
   coin() {
     if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime;
     [988, 1319, 1976].forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.09, t + i * 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.12); o.connect(g); g.connect(this.sfx); o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.14); });

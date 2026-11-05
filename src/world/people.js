@@ -6,26 +6,34 @@ import { PS1 } from '../engine/ps1.js';
 import { ASSETS } from '../engine/assets.js';
 import { heightAt, roadAt, slopeAt, districtAt, roads } from './terrain.js';
 import { PLAZA, MIRADOR, FARO, STRIP, ALTO, coastX } from './plan.js';
+import { atDistance, fmtW, niceMoney } from '../game/loud.js';
+import { MILESTONE_W } from '../game/parts.js';
 
 const T = THREE;
+// Who wants what. The first three kinds hang out at stock-stereo levels (range = their band, in watts). The rest are
+// tied to a milestone: tier k sits between what milestone k-1 and milestone k can do (MILESTONE_W in parts.js),
+// so each upgrade opens up the next kind of crowd. Where in that band each group lands depends on the difficulty.
 export const GROUP_KINDS = {
-  surfers: { name: 'Surfers', range: [104, 110], roles: ['Surfer', 'Lifeguard', 'Beach kid'], color: '#2de2e6',
+  surfers: { name: 'Surfers', range: [5, 20], roles: ['Surfer', 'Lifeguard', 'Beach kid'], color: '#2de2e6',
     shirts: ['#2de2e6', '#ffd23a', '#ff8a3a', '#f4f0ea'], pants: ['#2e86de', '#e84393', '#27ae60'], hair: ['#3a2418', '#d8b060', '#1a1418'] },
-  turistas: { name: 'Tourists', range: [108, 114], roles: ['Tourist', 'Tourist', 'Photographer'], color: '#ffd23a',
+  turistas: { name: 'Tourists', range: [13, 50], roles: ['Tourist', 'Tourist', 'Photographer'], color: '#ffd23a',
     shirts: ['#ff9ad5', '#a8e6cf', '#ffd2b0', '#f6f1e7'], pants: ['#d8c8a0', '#5a6a8a'], hair: ['#d8b060', '#8a5a3a', '#1a1418'] },
-  abuelas: { name: 'Abuelas', range: [112, 118], roles: ['Grandma', 'Grandpa', 'Neighbor'], color: '#c89af0', old: true,
+  abuelas: { name: 'Abuelas', range: [32, 125], roles: ['Grandma', 'Grandpa', 'Neighbor'], color: '#c89af0', old: true,
     shirts: ['#b07ae8', '#c8242c', '#6a8a5a', '#e8c8d8'], pants: ['#4a4458', '#2a2236'], hair: ['#d8d8e0', '#b8b8c4'] },
-  kiosco: { name: 'Kiosk crew', range: [121, 126], roles: ['Kiosk girl', 'Delivery guy', 'Student'], color: '#9bff6a',
+  kiosco: { name: 'Kiosk crew', tier: 1, roles: ['Kiosk girl', 'Delivery guy', 'Student'], color: '#9bff6a',
     shirts: ['#27ae60', '#f2c12e', '#e8452c', '#2e86de'], pants: ['#2a2236', '#3a4a6a', '#5a4a3a'], hair: ['#1a1418', '#3a2418', '#8a3a2a'] },
-  cumbia: { name: 'Cumbia kids', range: [124, 132], roles: ['Cumbia fan', 'Dancer', 'Hype man'], color: '#ff8a3a',
+  cumbia: { name: 'Cumbia kids', tier: 2, roles: ['Cumbia fan', 'Dancer', 'Hype man'], color: '#ff8a3a',
     shirts: ['#6ab8ff', '#f4f0ea', '#e8452c', '#ffd23a'], pants: ['#1a1a22', '#2a2236'], hair: ['#1a1418', '#2a1810'] },
-  bailanta: { name: 'Bailanta crew', range: [128, 136], roles: ['Bouncer', 'Dancer', 'Promoter'], color: '#ff4fa3',
+  bailanta: { name: 'Bailanta crew', tier: 3, roles: ['Bouncer', 'Dancer', 'Promoter'], color: '#ff4fa3',
     shirts: ['#18161c', '#ff4fa3', '#b070ff', '#2de2e6'], pants: ['#18161c', '#2a2236'], hair: ['#1a1418', '#d8b060', '#ff4fa3'] },
-  mirador: { name: 'Car meet', range: [132, 140], roles: ['Car meet guy', 'Tuner', 'Couple'], color: '#b070ff',
+  mirador: { name: 'Car meet', tier: 4, roles: ['Car meet guy', 'Tuner', 'Couple'], color: '#b070ff',
     shirts: ['#18161c', '#c8242c', '#f4f0ea', '#2a2a3a'], pants: ['#3a4a6a', '#18161c'], hair: ['#1a1418', '#3a2418'] },
-  puerto: { name: 'Port workers', range: [136, 144], roles: ['Port worker', 'Crane operator', 'Forklift guy'], color: '#ffa53a',
+  puerto: { name: 'Port workers', tier: 5, roles: ['Port worker', 'Crane operator', 'Forklift guy'], color: '#ffa53a',
     shirts: ['#ff8a1a', '#f2e21a', '#ff8a1a'], pants: ['#2a3a5a', '#3a3a44'], hair: ['#1a1418', '#5a5a64', '#3a2418'] },
-  antena: { name: 'FM Bolinha crew', range: [145, 150], roles: ['DJ', 'Radio host', 'Sound tech'], color: '#ff4fa3',
+  murga: { name: 'Murga Los Sordos', tier: 6, roles: ['Bombo player', 'Murguero', 'Dancer'], color: '#ffd23a',
+    shirts: ['#b070ff', '#ffd23a', '#2ecc71', '#ff4fa3'], pants: ['#18161c', '#6a3a8a'], hair: ['#1a1418', '#ffd23a', '#3a2418'] },
+  // the finale: they don't pay. They only play the loudest car in the city, once every crowd has danced for it (game/finale.js)
+  antena: { name: 'FM Bolinha crew', special: true, roles: ['DJ', 'Radio host', 'Sound tech'], color: '#ff4fa3',
     shirts: ['#18161c', '#ff4fa3', '#18161c'], pants: ['#18161c'], hair: ['#1a1418', '#ff4fa3', '#2de2e6'] },
 };
 const SKIN = ['#f1c8a8', '#e0b090', '#c8906a', '#a86a48', '#7a4a32'];
@@ -33,16 +41,37 @@ const SKIN = ['#f1c8a8', '#e0b090', '#c8906a', '#a86a48', '#7a4a32'];
 export const LINES = {
   accept: ['¡Eso! Now THAT is a sound system!', 'Dale, dale, dale! Turn it up even more!', 'My ribs are vibrating, che! I love it!', '¡Qué temazo! Here, take some money!',
     'Mamá mía, the windows are shaking!', 'OK, you can park here. Forever.', 'This is the loudest car in the barrio!', '¡Ahí está! THAT is how bass should feel!'],
-  reject: ['Is the radio even on? We party at {T} dB, minimum.', "My grandma's kitchen radio is louder than that.", 'Eh... come back when it hurts, amigo. {T} dB.',
-    'That\'s it? I can still hear my own thoughts. Gross.', "Turn it up! We don't get up for less than {T} dB.", 'Cute. Now make it {T} dB and we talk.'],
+  reject: ['Is the radio even on? We party at {T}, minimum.', "My grandma's kitchen radio is louder than that.", 'Eh... come back when it hurts, amigo. {T}.',
+    'That\'s it? I can still hear my own thoughts. Gross.', "Turn it up! We don't get up for less than {T}.", 'Cute. Now make it {T} and we talk.'],
   stop: ['Hey! Who killed the party?', 'Noooo, put it back!', "Why'd you stop?! It was perfect!", 'Ehh, the bass! Where did the bass go?'],
   static: ["That's just static, che. Tune a real station.", 'Is that... noise? We love noise, but not THAT noise.', 'Static? Really? Find a station, loco.'],
   again: ['You again! Still sounds amazing.', 'We already paid you, but keep it coming!', 'Free show! Love it.'],
+  fan: ['You again! Here, a little something for the show.', 'Our favorite car is back! Have a tip.', 'Back for more? Take this, crack.', 'We know this car! Here, for the bass.'],
+  leave: ['Hey! Come back, we were just getting into it!', 'Where are you going?! The party is HERE!', "Noooo, don't leave us!"],
 };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
-export const rewardFor = (thr) => Math.round(((thr - 96) * 3.6) / 5) * 5;
+// money grows a bit faster than the square root of the watts a crowd wants: 5 W → $30, 800 W → $630, 20 kW → $4,300, 100 kW → $11,000
+export const rewardFor = (w) => niceMoney(30 * (w / 5) ** 0.6);
 
-export function buildCrowds(scene, env, col, hooks) {
+/* ---------- difficulty: where each group's need sits in its band (no dice: the same city every time) ----------
+   u = 0 is the top of the band (what the unlocking milestone does maxed out), u = 1 is the previous milestone.
+   A kind's groups are spread evenly between the difficulty's [a, b]. Easy goes past 1 (some groups of each kind are
+   already reachable one upgrade early), Hard sits right under the top (everything maxed, trunk open, parked close).
+   Rewards always come from the Normal need, so the money is the same on every difficulty. */
+export const DIFFICULTY = {
+  easy: { name: 'Easy', u: [0.55, 1.35], blurb: 'Crowds are easy to please. A decent volume does it, some dance one upgrade early.' },
+  normal: { name: 'Normal', u: [0.15, 0.8], blurb: 'Each upgrade wins over the next crowds. The pickiest want it maxed out.' },
+  hard: { name: 'Hard', u: [0.03, 0.35], blurb: 'Every crowd wants it maxed: knob all the way, MEGA BASS, trunk open, parked right next to them.' },
+};
+const floorNice = (x) => { const p = 10 ** (Math.floor(Math.log10(x)) - 1); return Math.floor(x / p) * p; };
+const band = (K) => (K.range ? [K.range[1], K.range[0]] : [MILESTONE_W[K.tier], MILESTONE_W[K.tier - 1]]); // [top, bottom]
+export function needFor(K, j, n, diff = 'normal') {
+  const [a, b] = (DIFFICULTY[diff] || DIFFICULTY.normal).u, [top, bot] = band(K), u = b - (b - a) * (n > 1 ? j / (n - 1) : 0.5);
+  return Math.max(1, floorNice(Math.min(top * (bot / top) ** u, top * 0.97)));
+}
+export const REVISIT = 0.25; // fans you've already won over tip 25% when you come back (after the cooldown)
+
+export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal') {
   const A = ASSETS, rnd = A.rng(4321), groups = [], people = [];
 
   /* ---------- where they hang out (each spot is nudged to the nearest clear sidewalk) ---------- */
@@ -53,10 +82,11 @@ export function buildCrowds(scene, env, col, hooks) {
     ['turistas', ...shore(-150, 31)], ['turistas', ...shore(90, 31)], ['turistas', FARO.x + 14, FARO.z + 12],
     ['abuelas', -150, -240], ['abuelas', -64, -314], ['abuelas', ...shore(-60, 31)],
     ['kiosco', 40, -130], ['kiosco', 80, 30], ['kiosco', -190, 120], ['kiosco', STRIP.x + 18, STRIP.z0 - 10],
-    ['cumbia', 30, -240], ['cumbia', -100, -300],
-    ['bailanta', PLAZA.x - 34, PLAZA.z + 20], ['bailanta', PLAZA.x - 34, PLAZA.z - 20],
-    ['mirador', MIRADOR.x - 8, MIRADOR.z + 10], ['mirador', MIRADOR.x + 6, MIRADOR.z - 12],
-    ['puerto', -334, -384], ['puerto', -334, -420],
+    ['cumbia', 30, -240], ['cumbia', -100, -300], ['cumbia', -160, -278], ['cumbia', 22, -295],
+    ['bailanta', PLAZA.x - 34, PLAZA.z + 20], ['bailanta', PLAZA.x - 34, PLAZA.z - 20], ['bailanta', STRIP.x - 18, STRIP.z1 - 14], ['bailanta', -60, 138],
+    ['mirador', MIRADOR.x - 8, MIRADOR.z + 10], ['mirador', MIRADOR.x + 6, MIRADOR.z - 12], ['mirador', 100, 228],
+    ['puerto', -334, -384], ['puerto', -334, -420], ['puerto', -120, -400],
+    ['murga', ...shore(15, 31)], ['murga', 150, -200], ['murga', FARO.x + 40, FARO.z - 46],
     ['antena', aEnd.x + (ALTO.x - aEnd.x) * 0.4 + 8, aEnd.z + (ALTO.z - aEnd.z) * 0.4 + 6],
   ];
   const clearOf = (x, z, rad) => {
@@ -68,7 +98,8 @@ export function buildCrowds(scene, env, col, hooks) {
     return true;
   };
   const ok = (x, z, rad) => roadAt(x, z).edge > rad + 1.2 && heightAt(x, z) > 0.35 && districtAt(x, z) !== 'sea' && slopeAt(x, z) < 0.18 && clearOf(x, z, rad)
-    && groups.every((g) => Math.hypot(g.x - x, g.z - z) > 26); // groups don't share a block of sidewalk
+    && groups.every((g) => Math.hypot(g.x - x, g.z - z) > 26) // groups don't share a block of sidewalk
+    && avoid.every(([ax, az, ar]) => Math.hypot(ax - x, az - z) > ar + rad); // nor a shop's forecourt
   const findSpot = (x, z, rad) => {
     for (let r = 0; r <= 40; r += 2) {
       const n = r ? Math.max(12, Math.round(r * 1.5)) : 1;
@@ -77,11 +108,11 @@ export function buildCrowds(scene, env, col, hooks) {
     console.warn('crowd spot not found near', Math.round(x), Math.round(z)); return null;
   };
 
-  for (const [kind, x0, z0] of SPOTS) {
+  for (const [id, [kind, x0, z0]] of SPOTS.entries()) {
     const K = GROUP_KINDS[kind], n = 3 + Math.floor(rnd() * 4), ring = 1.5 + n * 0.18, spot = findSpot(x0, z0, ring + 0.6);
     if (!spot) continue;
-    const [x, z] = spot, thr = Math.round(K.range[0] + rnd() * (K.range[1] - K.range[0]));
-    const g = { kind, K, x, z, y: heightAt(x, z), ring, threshold: thr, reward: rewardFor(thr), members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
+    const [x, z] = spot;
+    const g = { id, kind, K, x, z, y: heightAt(x, z), ring, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
       paidUntil: 0, tips: 0, tipT: 0, cheer: 0, meh: 0, lastLine: '' };
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rnd() * 0.4, px = x + Math.cos(a) * ring, pz = z + Math.sin(a) * ring;
@@ -93,6 +124,11 @@ export function buildCrowds(scene, env, col, hooks) {
     col.circle(x, z, ring + 0.5);
     groups.push(g);
   }
+
+  // each group's place within its kind (spot order), then its need for this difficulty; the reward is fixed (Normal need)
+  for (const kind of Object.keys(GROUP_KINDS)) { const gs = groups.filter((g) => g.kind === kind); gs.forEach((g, j) => { g.j = j; g.n = gs.length; }); }
+  const setDifficulty = (d) => { for (const g of groups) if (!g.special) { g.need = needFor(g.K, g.j, g.n, d); g.reward = rewardFor(needFor(g.K, g.j, g.n, 'normal')); } };
+  setDifficulty(diff);
 
   /* ---------- the bodies: one instanced mesh per part ---------- */
   const N = people.length, mat = PS1.mat(env, { color: 0xffffff });
@@ -148,35 +184,58 @@ export function buildCrowds(scene, env, col, hooks) {
   }
   people.forEach((p, i) => { Object.assign(O, { yaw: 0 }); pose(i, p, { ...O, yaw: p.yaw }); });
 
-  /* ---------- the rules ---------- */
+  /* ---------- the rules ----------
+     You have to be parked close (HEAR m), no matter how loud you are. Loud enough for START s → they start dancing (silently).
+     Keep it up for HYPE s (the bar on their tag) → they cheer, talk and pay; stay longer for a few tips.
+     Too quiet → after a few seconds they tell you off. Cut the music or drive off mid-dance → they complain, the hype drains. */
+  const HEAR = 16, START = 1, HYPE = 6, TIP_EVERY = 4, COOLDOWN = 240;
   const say = (g, type) => {
     const pool = LINES[type]; let line = pick(Math.random, pool); if (pool.length > 1) while (line === g.lastLine) line = pick(Math.random, pool);
     g.lastLine = line; const p = pick(Math.random, g.members);
-    hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text: line.replace('{T}', g.threshold), voice: p.voice });
+    hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text: line.replace('{T}', fmtW(g.need)), voice: p.voice });
   };
-  return {
-    groups,
-    // rating: { db, kind: 'music' | 'static' | 'mute' | 'silent' }
+  // first time: the full reward + tips, and they become fans. Fans tip 25% when you come back after the cooldown.
+  const payout = (g, t) => {
+    g.done = true; g.cheer = 1.4;
+    if (t <= g.paidUntil) { say(g, 'again'); return; }
+    g.paidUntil = t + COOLDOWN;
+    if (!hooks.isFan(g.id)) { hooks.fan(g.id); g.tips = 3; g.tipT = TIP_EVERY; hooks.pay(g, g.reward); say(g, 'accept'); }
+    else { g.tips = 0; hooks.pay(g, niceMoney(g.reward * REVISIT)); say(g, 'fan'); }
+  };
+  const stopDancing = (g, line) => { g.state = g.inRange ? 'listen' : 'idle'; g.done = false; g.meh = 1.2; g.saidLow = true; if (line) say(g, line); };
+  const api = {
+    groups, HEAR, HYPE, setDifficulty,
+    everyone: false, // the finale: the whole city dances, wherever they are
+    // a line from someone in the group (used by the finale for the FM crew)
+    talk(g, text) { const p = pick(Math.random, g.members); hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text, voice: p.voice }); },
+    // rating: { db, watts, kind: 'music' | 'static' | 'mute' | 'silent' }
     update(t, dt, player, rating, bpm, camera) {
       const beat = (t * (bpm || 100)) / 60, cx = camera.position.x, cz = camera.position.z;
       for (const g of groups) {
-        const dx = (player ? player.x : 1e9) - g.x, dz = (player ? player.z : 1e9) - g.z, d = Math.hypot(dx, dz);
-        const eff = rating.db > 0 ? rating.db - 20 * Math.log10(Math.max(1, d / 7)) : 0;
-        g.eff = eff; g.dist = d; g.cheer = Math.max(0, g.cheer - dt); g.meh = Math.max(0, g.meh - dt);
-        const near = d < 24, loudEnough = rating.kind === 'music' && eff >= g.threshold;
-        if (near) {
-          if (loudEnough) { g.hold += dt; g.low = 0; } else { g.hold = 0; if (rating.kind !== 'silent') g.low += dt; }
-          if (g.state !== 'dance' && g.hold > 1.2) { // they're in
-            g.state = 'dance'; g.cheer = 1.2;
-            if (t > g.paidUntil) { g.paidUntil = t + 240; g.tips = 3; g.tipT = 2.5; hooks.pay(g, g.reward); say(g, 'accept'); } else say(g, 'again');
-          } else if (g.state === 'dance' && !loudEnough && g.low > 1.4) { g.state = 'listen'; g.meh = 1.2; say(g, 'stop'); g.saidLow = true; }
-          else if (g.state !== 'dance' && g.low > 2.5 && !g.saidLow) { g.state = 'listen'; g.meh = 1.2; g.saidLow = true; say(g, rating.kind === 'static' ? 'static' : 'reject'); }
-          else if (g.state === 'idle' && rating.db > 0) g.state = 'listen';
-          if (g.state === 'dance' && g.tips > 0 && (g.tipT -= dt) < 0) { g.tips--; g.tipT = 2.5; hooks.pay(g, Math.max(5, Math.round((g.reward * 0.15) / 5) * 5)); }
+        const d = player ? Math.hypot(player.x - g.x, player.z - g.z) : 1e9, inRange = d < HEAR;
+        const heard = inRange ? atDistance(rating.watts || 0, d) : 0; // watts reaching this group (nothing from blocks away)
+        const loudEnough = rating.kind === 'music' && heard >= g.need;
+        g.heard = heard; g.dist = d; g.inRange = inRange; g.cheer = Math.max(0, g.cheer - dt); g.meh = Math.max(0, g.meh - dt);
+        if (api.everyone) { g.state = 'dance'; g.cheer = 1; continue; }
+        if (g.special) continue; // the FM crew: driven by game/finale.js
+        if (loudEnough) { g.hold += dt; g.low = 0; } else { g.hold = 0; g.low = inRange && rating.kind !== 'silent' ? g.low + dt : 0; }
+        g.away = inRange ? 0 : g.away + dt;
+
+        if (g.state === 'dance') {
+          if (loudEnough) {
+            if (!g.done) { g.hype += dt; if (g.hype >= HYPE) payout(g, t); }
+            else if (g.tips > 0 && t < g.paidUntil && (g.tipT -= dt) < 0) { g.tips--; g.tipT = TIP_EVERY; hooks.pay(g, niceMoney(g.reward * 0.1)); }
+          } else {
+            g.hype = Math.max(0, g.hype - dt * 0.5);
+            if (!inRange && g.away > 1) stopDancing(g, !g.done && g.hype > 1.5 ? 'leave' : null);
+            else if (inRange && g.low > 1.5) stopDancing(g, 'stop');
+          }
         } else {
-          g.hold = 0; g.low = 0;
-          if (d > 34) { if (g.state !== 'idle') g.state = 'idle'; if (d > 45) g.saidLow = false; }
-          if (g.state === 'dance' && !loudEnough) g.state = 'idle';
+          g.hype = Math.max(0, g.hype - dt * 0.5);
+          if (inRange && g.hold > START) { g.state = 'dance'; g.done = false; }                                      // they're in (no talking yet)
+          else if (inRange && g.low > 3 && !g.saidLow) { g.state = 'listen'; g.meh = 1.2; g.saidLow = true; say(g, rating.kind === 'static' ? 'static' : 'reject'); }
+          else if (inRange && g.state === 'idle' && rating.watts > 0) g.state = 'listen';
+          else if (!inRange && d > 34) { g.state = 'idle'; if (d > 45) { g.saidLow = false; g.hype = 0; } }
         }
       }
       // animate whoever is near the camera
@@ -184,4 +243,5 @@ export function buildCrowds(scene, env, col, hooks) {
       [legs, arms, torsos, heads, hairs].forEach((m) => (m.instanceMatrix.needsUpdate = true));
     },
   };
+  return api;
 }

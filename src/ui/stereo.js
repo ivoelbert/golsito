@@ -1,14 +1,19 @@
-/* stereo.js — the head unit pinned under the car: a 2000s single-DIN with a blue dot-matrix LCD.
-   Point and click: drag or scroll the volume knob (click it to mute), buttons for source / tracks / EQ / loudness, presets 1–6. */
-import { EQ_PRESETS, HEAD_UNITS } from '../audio/audio.js';
+/* stereo.js — the head unit pinned under the car: a 2000s single-DIN. Which one depends on what you bought
+   (CD-2000 blue LCD → MP3-9000 red LCD → pirate DSP-666 green LCD).
+   Point and click: drag or scroll the volume knob (click it to mute), buttons for source / tracks / EQ / loudness / trunk, presets 1–6. */
+import { EQ_BONUS } from '../audio/audio.js';
 import { PRESET_FREQS } from '../audio/radio.js';
+import { PARTS } from '../game/parts.js';
 
-const EQS = Object.keys(EQ_PRESETS);
 const WIDTH = 24; // LCD characters on the top row
+const LCD = { cd: ['#9ff0ff', '#4ad8ff', '#2a8aff88', 'radial-gradient(120% 140% at 50% 0%, #0f3a78 0%, #0a2250 55%, #061433 100%)', '#ff6a8a', '#16305a'],
+  mp3: ['#ffb08a', '#ff5a3a', '#ff2a2a88', 'radial-gradient(120% 140% at 50% 0%, #4a1010 0%, #2a0808 55%, #160404 100%)', '#ffe08a', '#401414'],
+  dsp: ['#b8ff8a', '#5aff3a', '#2aff2a88', 'radial-gradient(120% 140% at 50% 0%, #10401a 0%, #082a10 55%, #041608 100%)', '#ff5a5a', '#143a18'] };
 
 export class Stereo {
-  constructor(parent, audio, radio, saved = {}, onChange = () => {}) {
-    this.a = audio; this.r = radio; this.onChange = onChange; this.unit = HEAD_UNITS['CD-2000'];
+  constructor(parent, audio, radio, saved = {}, onChange = () => {}, onTrunk = () => {}) {
+    this.a = audio; this.r = radio; this.onChange = onChange; this.onTrunk = onTrunk; this.unit = PARTS.cd2000;
+    this.power = { closed: 200, open: 200, hasTrunk: false }; this.trunkOpen = false;
     this.st = { vol: saved.vol ?? 18, eq: saved.eq ?? 'POP', loud: !!saved.loud, mute: false, preset: saved.preset ?? 1, src: 'FM' };
     this.msg = null; this.msgT = 0; this.scroll = 0; this.scrollT = 0; this.clipT = 0; this.peak = 0;
     const el = this.el = document.createElement('div'); el.className = 'stereo';
@@ -21,12 +26,12 @@ export class Stereo {
           <span class="lbl">VOL · PUSH MUTE</span>
         </div>
         <div class="mid">
-          <div class="brand"><b>WOOFER KING</b><span>CD-2000</span><em>MEGA&nbsp;BASS</em><i class="slot"></i></div>
+          <div class="brand"><b>WOOFER KING</b><span>CD-2000</span><strong class="pmpo">5000W&nbsp;PMPO</strong><em>MEGA&nbsp;BASS</em><i class="slot"></i></div>
           <div class="lcd">
             <canvas class="spec" width="66" height="30"></canvas>
             <div class="lcd-main">
               <div class="row1"><span class="src">FM1</span><span class="text"></span></div>
-              <div class="row2"><span class="vol">VOL 18</span><span class="eq">POP</span><span class="loud">LOUD</span><span class="clk">21:47</span><span class="clip">CLIP</span></div>
+              <div class="row2"><span class="vol">VOL 18</span><span class="eq">POP</span><span class="loud">LOUD</span><span class="trk">TRUNK</span><span class="clk">21:47</span><span class="clip">CLIP</span></div>
             </div>
           </div>
           <div class="presets">${[1, 2, 3, 4, 5, 6].map((p) => `<button data-p="${p}">${p}</button>`).join('')}</div>
@@ -34,22 +39,24 @@ export class Stereo {
         <div class="keys">
           <button data-a="prev" title="Previous preset">|◀◀</button><button data-a="next" title="Next preset">▶▶|</button><button data-a="eject" title="Eject">⏏</button>
           <button data-a="src" title="Source">SRC</button><button data-a="eq" title="EQ preset">EQ</button><button data-a="loud" title="Loudness">LOUD</button>
-          <button data-a="mute" class="wide" title="Mute">MUTE</button>
+          <button data-a="trunk" class="wide" title="Open / close the trunk (parked) · T">TRUNK</button>
         </div>
       </div>`;
     parent.appendChild(el);
     const q = (s) => el.querySelector(s);
     this.ui = { ring: q('.ring').getContext('2d'), knob: q('.knob'), spec: q('.spec').getContext('2d'), src: q('.src'), text: q('.text'), vol: q('.vol'),
-      eq: q('.eq'), loud: q('.loud'), clk: q('.clk'), clip: q('.clip'), presets: [...el.querySelectorAll('[data-p]')] };
+      eq: q('.eq'), loud: q('.loud'), trk: q('.trk'), clk: q('.clk'), clip: q('.clip'), presets: [...el.querySelectorAll('[data-p]')],
+      brand: q('.brand b'), model: q('.brand span'), pmpo: q('.pmpo'), badge: q('.brand em'), trunkBtn: q('[data-a="trunk"]') };
 
     // buttons never take keyboard focus (so Space stays the handbrake)
     el.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return; this.tick();
       if (b.dataset.p) return this.preset(+b.dataset.p);
+      const eqs = this.unit.eqs;
       ({ prev: () => this.step(-1), next: () => this.step(1), eject: () => this.show(this.st.src === 'CD' ? 'NO DISC' : 'CD SLOT EMPTY'), src: () => this.source(),
-        eq: () => this.setEq(EQS[(EQS.indexOf(this.st.eq) + 1) % EQS.length]), loud: () => this.set({ loud: !this.st.loud }, this.st.loud ? 'LOUD OFF' : 'LOUD ON'),
-        mute: () => this.toggleMute() })[b.dataset.a]?.();
+        eq: () => this.setEq(eqs[(eqs.indexOf(this.st.eq) + 1) % eqs.length]), loud: () => this.set({ loud: !this.st.loud }, this.st.loud ? 'LOUD OFF' : 'LOUD ON'),
+        trunk: () => this.onTrunk() })[b.dataset.a]?.();
     });
     // the knob: drag vertically (or horizontally), scroll anywhere on the unit, click to mute
     let drag = null;
@@ -66,7 +73,21 @@ export class Stereo {
   show(text, secs = 1.4) { this.msg = text; this.msgT = secs; }
   set(patch, msg) { Object.assign(this.st, patch); this.apply(); if (msg) this.show(msg); this.onChange(this.save()); }
   save() { const { vol, eq, loud, preset } = this.st; return { vol, eq, loud, preset }; }
-  apply() { this.a.setStereo({ vol: this.st.vol, eq: this.st.eq, loud: this.st.loud, mute: this.st.mute }); }
+  apply() { this.a.setStereo({ vol: this.st.vol, cleanVol: this.unit.cleanVol, eq: this.st.eq, loud: this.st.loud, mute: this.st.mute, trunk: this.trunkOpen }); }
+  // swap the faceplate (after buying a head unit)
+  setUnit(id) {
+    const u = this.unit = PARTS[id] || PARTS.cd2000;
+    if (!u.eqs.includes(this.st.eq)) this.st.eq = u.eqs.includes('MEGA BASS') ? 'MEGA BASS' : u.eqs[0];
+    this.st.vol = Math.min(this.st.vol, u.maxVol);
+    const [fg, glow, glow2, bg, hot, off] = LCD[u.face], s = this.el.style;
+    s.setProperty('--lcd-fg', fg); s.setProperty('--lcd-glow', glow); s.setProperty('--lcd-glow2', glow2); s.setProperty('--lcd-bg', bg); this.lcdHot = hot; this.lcdOff = off; this.lcdFg = fg;
+    this.el.dataset.face = u.face;
+    this.ui.brand.textContent = u.face === 'dsp' ? 'SONIDO PIRATA' : 'WOOFER KING'; this.ui.model.textContent = u.short;
+    this.ui.pmpo.textContent = u.pmpo; this.ui.badge.textContent = u.badge;
+    this.apply();
+  }
+  setPower(pw) { this.power = pw; this.ui.trunkBtn.classList.toggle('none', !pw.hasTrunk); }
+  setTrunk(open) { this.trunkOpen = open; this.apply(); }
   volume(v) { v = Math.max(0, Math.min(this.unit.maxVol, v)); if (v === this.st.vol && !this.st.mute) return; this.set({ vol: v, mute: false }, v >= this.unit.maxVol ? 'VOLUME MAX' : `VOLUME ${v}`); }
   toggleMute() { this.set({ mute: !this.st.mute }, this.st.mute ? 'MUTE OFF' : 'MUTE'); }
   setEq(name) { this.set({ eq: name }, `EQ ${name}`); }
@@ -79,20 +100,21 @@ export class Stereo {
     if (this.st.src === 'FM') { this.st.src = 'CD'; this.r.setStatic(false); this.r.idx = 2; this.show('CD  NO DISC'); }
     else { this.st.src = 'FM'; this.preset(this.st.preset); }
   }
-  // How loud the system is, in "game dB" (what crowds compare against). Depends on the knob, EQ, LOUD and the head unit.
+  // How loud the system is: watts for players (what crowds compare against), dB as the internal math.
+  // The knob scales your whole build: max volume + MEGA BASS + LOUD = everything it's got (better EQs on better units go a bit past that).
   rating() {
     const st = this.st, u = this.unit;
-    if (st.mute || st.vol <= 0 || st.src !== 'FM') return { db: 0, kind: st.mute ? 'mute' : 'silent' };
-    let db = u.baseDb + 20 * Math.log10(Math.min(st.vol, u.cleanVol) / u.cleanVol) + Math.max(0, st.vol - u.cleanVol) * 0.45;
-    db += { FLAT: 0, POP: 0.5, ROCK: 1, 'MEGA BASS': 3 }[st.eq] || 0;
-    if (st.loud) db += st.vol < 20 ? 2 : 0.5;
-    return { db, kind: this.r.station.static ? 'static' : 'music' };
+    if (st.mute || st.vol <= 0 || st.src !== 'FM') return { db: 0, watts: 0, kind: st.mute ? 'mute' : 'silent' };
+    let rel = 20 * Math.log10(Math.min(st.vol, u.cleanVol) / u.cleanVol) + (Math.max(0, st.vol - u.cleanVol) / (u.maxVol - u.cleanVol)) * 4.5;
+    rel += (EQ_BONUS[st.eq] || 0) + (st.loud ? (st.vol < 20 ? 2 : 0.5) : 0) - 8;
+    const watts = (this.trunkOpen ? this.power.open : this.power.closed) * 10 ** (rel / 10);
+    return { db: 120 + 10 * Math.log10(watts / 200), watts, kind: this.r.station.static ? 'static' : 'music' };
   }
   // keyboard Q/E still work: keep the LCD in sync
   external(d) { this.step(d); }
 
   update(dt, clock) {
-    const u = this.ui, st = this.st, station = this.r.station;
+    const u = this.ui, st = this.st, station = this.r.station, unit = this.unit;
     // top row: a temporary message, or the scrolling station + track
     let text;
     if (this.msgT > 0) { this.msgT -= dt; text = this.msg.padEnd(WIDTH).slice(0, WIDTH); }
@@ -104,22 +126,23 @@ export class Stereo {
     u.text.textContent = text.toUpperCase();
     u.src.textContent = st.src === 'CD' ? 'CD' : 'FM' + (st.preset <= 3 ? 1 : 2);
     u.vol.textContent = st.mute ? 'MUTE' : `VOL ${String(st.vol).padStart(2, '0')}`;
-    u.eq.textContent = st.eq; u.loud.classList.toggle('on', st.loud); u.clk.textContent = clock;
+    u.eq.textContent = st.eq.length > 9 ? st.eq.slice(0, 7) + '.' : st.eq; u.loud.classList.toggle('on', st.loud); u.trk.classList.toggle('on', this.trunkOpen); u.clk.textContent = clock;
     u.presets.forEach((b) => b.classList.toggle('on', st.src === 'FM' && +b.dataset.p === st.preset));
+    u.trunkBtn.classList.toggle('on', this.trunkOpen);
     // clip light: the clipper is being hit
     const c = this.a.clipLevel(); this.clipLevelNow = c; if (c > 1) this.clipT = 0.25; this.clipT -= dt;
     u.clip.classList.toggle('on', this.clipT > 0);
     // knob + LED ring
-    u.knob.style.transform = `rotate(${-135 + (st.vol / this.unit.maxVol) * 270}deg)`;
+    u.knob.style.transform = `rotate(${-135 + (st.vol / unit.maxVol) * 270}deg)`;
     const g = u.ring, N = 24; g.clearRect(0, 0, 120, 120);
     for (let i = 0; i < N; i++) {
-      const a = ((-225 + (i / (N - 1)) * 270) * Math.PI) / 180, lit = !st.mute && i < Math.round((st.vol / this.unit.maxVol) * N);
-      const zone = i / N < this.unit.cleanVol / this.unit.maxVol - 0.1 ? '#2de2e6' : i / N < this.unit.cleanVol / this.unit.maxVol ? '#ffb347' : '#ff3a5a';
+      const a = ((-225 + (i / (N - 1)) * 270) * Math.PI) / 180, lit = !st.mute && i < Math.round((st.vol / unit.maxVol) * N);
+      const zone = i / N < unit.cleanVol / unit.maxVol - 0.1 ? '#2de2e6' : i / N < unit.cleanVol / unit.maxVol ? '#ffb347' : '#ff3a5a';
       g.fillStyle = lit ? zone : '#1c2232'; g.shadowColor = zone; g.shadowBlur = lit ? 6 : 0;
       g.beginPath(); g.arc(60 + Math.cos(a) * 52, 60 + Math.sin(a) * 52, 3.4, 0, 7); g.fill();
     }
     // spectrum analyzer
     const s = u.spec, bars = this.a.spectrum(11); s.clearRect(0, 0, 66, 30);
-    bars.forEach((v, i) => { const h = Math.round(v * 7); for (let k = 0; k < 7; k++) { s.fillStyle = k < h ? (k > 5 ? '#ff6a8a' : '#9ff0ff') : '#16305a'; s.fillRect(1 + i * 6, 26 - k * 4, 5, 3); } });
+    bars.forEach((v, i) => { const h = Math.round(v * 7); for (let k = 0; k < 7; k++) { s.fillStyle = k < h ? (k > 5 ? this.lcdHot || '#ff6a8a' : this.lcdFg || '#9ff0ff') : this.lcdOff || '#16305a'; s.fillRect(1 + i * 6, 26 - k * 4, 5, 3); } });
   }
 }

@@ -1,5 +1,6 @@
 /* debug.js — press B to copy a bug report: repro links, car + camera state, where you are, render stats, recent errors.
    Paste it in chat and the exact spot can be reproduced with ?state=drive&at=… or &cam=… */
+import { fmtW } from './loud.js';
 import * as THREE from 'three';
 import { PS1 } from '../engine/ps1.js';
 import { heightAt, slopeAt, roadAt, districtAt, surface, nodes } from '../world/terrain.js';
@@ -19,7 +20,7 @@ export function makeDebug(get) {
   return {
     frame(dtMs) { frames.push(dtMs); if (frames.length > 120) frames.shift(); },
     report() {
-      const { state, sub, vehicle: v, camera, chase, free, view, cfg, traffic, radio, audio, hud, col, crowds, stereo } = get();
+      const { state, sub, vehicle: v, camera, chase, free, view, cfg, traffic, radio, audio, hud, col, crowds, stereo, build, pw, trunk, finale, diff, fans } = get();
       if (!gpu) { try { const gl = view.r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch { gpu = '?'; } }
       const dir = camera.getWorldDirection(new THREE.Vector3()), cyaw = Math.atan2(-dir.x, -dir.z), cpitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
       const avg = frames.length ? frames.reduce((a, b) => a + b, 0) / frames.length : 0, worst = frames.length ? Math.max(...frames) : 0;
@@ -48,8 +49,10 @@ export function makeDebug(get) {
         `  look: lines ${S.lines} jitter ${S.jitter} affine ${S.affine} bloom ${S.bloom} bits ${S.bits} dither ${S.dither} fog ${S.fog} filter ${S.filter}`,
         `  gpu: ${gpu}`,
         `traffic: ${traffic.cars.length} cars · nearest ${tc ? `${f(tc.d, 1)} m on ${tc.c.turn ? 'a turn' : tc.c.r.name} v ${f(tc.c.v, 1)} wait ${f(tc.c.wait, 1)}` : '-'}`,
-        `audio: ${audio.ctx ? audio.ctx.state : 'not started'} · radio "${radio.station.name}" · volume ${f(audio.volume, 2)} · stereo vol ${stereo.st.vol} eq ${stereo.st.eq} loud ${stereo.st.loud} mute ${stereo.st.mute} = ${f(stereo.rating().db, 1)} dB (${stereo.rating().kind})`,
-        `crowds: ${crowds.groups.slice().sort((a, b) => a.dist - b.dist).slice(0, 2).map((g) => `${g.K.name} @${f(g.x)},${f(g.z)} ${f(g.dist, 0)} m need ${g.threshold} dB hear ${f(g.eff, 1)} state ${g.state}`).join(' | ')} · cash $${hud.cash}`,
+        `audio: ${audio.ctx ? audio.ctx.state : 'not started'} · radio "${radio.station.name}" · volume ${f(audio.volume, 2)} · stereo vol ${stereo.st.vol} eq ${stereo.st.eq} loud ${stereo.st.loud} mute ${stereo.st.mute} = ${fmtW(stereo.rating().watts, 3)} (${f(stereo.rating().db, 1)} dB, ${stereo.rating().kind})`,
+        `build: head ${build.head} · cabin ${fmtW(pw.cabin)} · trunk ${build.trunk || 'none'} [subs ${fmtW(pw.subs)} amps ${fmtW(pw.amps)} elec ${fmtW(pw.elec)} → ${fmtW(pw.trunk)}${pw.limit ? ' held by ' + pw.limit : ''}] · max ${fmtW(pw.closed)} / open ${fmtW(pw.open)} · trunk ${trunk.open ? 'OPEN' : 'closed'} · grid ${build.grid.map((i) => i.id + '@' + i.x + ',' + i.y + (i.r ? 'r' : '')).join(' ') || '-'} · bag ${build.bag.join(',') || '-'}`,
+        `crowds: ${crowds.groups.slice().sort((a, b) => a.dist - b.dist).slice(0, 2).map((g) => `${g.K.name} @${f(g.x)},${f(g.z)} ${f(g.dist, 0)} m need ${fmtW(g.need)} hear ${fmtW(g.heard, 3)} state ${g.state} hype ${f(g.hype, 1)}/${crowds.HYPE}`).join(' | ')} · cash $${hud.cash}`,
+        `endgame: difficulty ${diff} · fans ${fans ? fans.size : '?'}/${crowds.groups.filter((g) => !g.special).length} · finale ${finale ? finale.phase + ' hold ' + f(finale.hold, 1) + (finale.phase === 'quake' ? ' q ' + f(finale.q, 1) : '') : '-'}`,
         `errors: ${errors.length ? '\n  ' + errors.join('\n  ') : 'none'}`,
         `ua: ${navigator.userAgent}`,
         '```',
