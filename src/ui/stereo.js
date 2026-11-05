@@ -1,6 +1,6 @@
 /* stereo.js — the head unit pinned under the car: a 2000s single-DIN. Which one depends on what you bought
    (CD-2000 blue LCD → MP3-9000 red LCD → pirate DSP-666 green LCD).
-   Point and click: drag or scroll the volume knob (click it to mute), buttons for source / tracks / EQ / loudness / trunk, presets 1–6. */
+   Point and click: grab and turn the volume knob (or scroll), buttons for source / tracks / EQ / loudness / trunk, presets 1–6. */
 import { EQ_BONUS } from '../audio/audio.js';
 import { PRESET_FREQS } from '../audio/radio.js';
 import { PARTS } from '../game/parts.js';
@@ -22,8 +22,8 @@ export class Stereo {
         <div class="screw s1"></div><div class="screw s2"></div><div class="screw s3"></div><div class="screw s4"></div>
         <div class="knob-zone">
           <canvas class="ring" width="120" height="120"></canvas>
-          <div class="knob" title="Volume: drag up/down or scroll · click to mute"><i></i></div>
-          <span class="lbl">VOL · PUSH MUTE</span>
+          <div class="knob" title="Volume: grab and turn it (clockwise = louder), or scroll"><i></i></div>
+          <span class="lbl">VOLUME</span>
         </div>
         <div class="mid">
           <div class="brand"><b>WOOFER KING</b><span>CD-2000</span><strong class="pmpo">5000W&nbsp;PMPO</strong><em>MEGA&nbsp;BASS</em><i class="slot"></i></div>
@@ -58,14 +58,25 @@ export class Stereo {
         eq: () => this.setEq(eqs[(eqs.indexOf(this.st.eq) + 1) % eqs.length]), loud: () => this.set({ loud: !this.st.loud }, this.st.loud ? 'LOUD OFF' : 'LOUD ON'),
         trunk: () => this.onTrunk() })[b.dataset.a]?.();
     });
-    // the knob: drag vertically (or horizontally), scroll anywhere on the unit, click to mute
-    let drag = null;
-    this.ui.knob.addEventListener('pointerdown', (e) => { e.preventDefault(); drag = { y: e.clientY, x: e.clientX, acc: 0, moved: false }; this.ui.knob.setPointerCapture(e.pointerId); });
-    this.ui.knob.addEventListener('pointermove', (e) => {
-      if (!drag) return; drag.acc += (drag.y - e.clientY) + (e.clientX - drag.x) * 0.6; drag.y = e.clientY; drag.x = e.clientX;
-      while (Math.abs(drag.acc) >= 7) { const d = Math.sign(drag.acc); drag.acc -= d * 7; drag.moved = true; this.volume(this.st.vol + d); }
+    // the knob: grab it (or its LED ring) and turn it like a real one, clockwise = louder; or scroll anywhere on the unit.
+    // Relative: wherever you grab it, the volume follows how far you twist (270° covers the whole range), one detent click per step.
+    const zone = q('.knob-zone'); let drag = null;
+    const angle = (e) => { const r = this.ui.knob.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      return { a: (Math.atan2(dx, -dy) * 180) / Math.PI, d: Math.hypot(dx, dy), r: r.width / 2 }; };
+    zone.addEventListener('pointerdown', (e) => { e.preventDefault(); drag = { a: angle(e).a, acc: 0 }; zone.setPointerCapture(e.pointerId); zone.classList.add('turning'); });
+    zone.addEventListener('pointermove', (e) => {
+      if (!drag) return; const p = angle(e);
+      if (p.d < p.r * 0.3) { drag.a = p.a; return; } // too close to the middle to tell which way it's turning
+      drag.acc += ((p.a - drag.a + 540) % 360) - 180; drag.a = p.a;
+      const step = 270 / this.unit.maxVol;
+      while (Math.abs(drag.acc) >= step) {
+        const d = Math.sign(drag.acc), was = this.st.vol; drag.acc -= d * step; this.volume(was + d);
+        if (this.st.vol === was) { drag.acc = 0; break; } // at the end stop: turning further does nothing (and turning back reacts at once)
+        this.a.beep(2400, 0.01, 0.018);
+      }
     });
-    this.ui.knob.addEventListener('pointerup', () => { if (drag && !drag.moved) { this.tick(); this.toggleMute(); } drag = null; });
+    const release = () => { drag = null; zone.classList.remove('turning'); };
+    zone.addEventListener('pointerup', release); zone.addEventListener('pointercancel', release);
     el.addEventListener('wheel', (e) => { e.preventDefault(); this.volume(this.st.vol + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
     this.apply();
   }
@@ -89,7 +100,6 @@ export class Stereo {
   setPower(pw) { this.power = pw; this.ui.trunkBtn.classList.toggle('none', !pw.hasTrunk); }
   setTrunk(open) { this.trunkOpen = open; this.apply(); }
   volume(v) { v = Math.max(0, Math.min(this.unit.maxVol, v)); if (v === this.st.vol && !this.st.mute) return; this.set({ vol: v, mute: false }, v >= this.unit.maxVol ? 'VOLUME MAX' : `VOLUME ${v}`); }
-  toggleMute() { this.set({ mute: !this.st.mute }, this.st.mute ? 'MUTE OFF' : 'MUTE'); }
   setEq(name) { this.set({ eq: name }, `EQ ${name}`); }
   preset(p) {
     if (this.st.src !== 'FM') this.st.src = 'FM';

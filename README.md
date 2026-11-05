@@ -44,7 +44,7 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | A D / ← → | Steer |
 | Space | Handbrake (drift) |
 | Q / E | Radio preset (previous / next) |
-| Mouse | The stereo under the car: drag or scroll the knob for volume (click it to mute), EQ, LOUD, SRC, TRUNK, presets 1–6 |
+| Mouse | The stereo under the car: grab the volume knob and turn it like a real one (clockwise = louder), or scroll, EQ, LOUD, SRC, TRUNK, presets 1–6 |
 | T | Open / close the trunk (parked; driving off slams it shut). Doubles the trunk's power |
 | Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |

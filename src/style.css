@@ -145,9 +145,10 @@ kbd { font-family: var(--f-hud); font-size: 12px; background: #2a1c44; border: 1
 .stereo .screw { position: absolute; width: 1cqw; height: 1cqw; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a8c98, #2a2a30); }
 .stereo .s1 { left: 0.8cqw; top: 0.8cqw; } .stereo .s2 { right: 0.8cqw; top: 0.8cqw; } .stereo .s3 { left: 0.8cqw; bottom: 1.6cqw; } .stereo .s4 { right: 0.8cqw; bottom: 1.6cqw; }
 /* knob */
-.stereo .knob-zone { position: relative; width: 17cqw; height: 17cqw; display: grid; place-items: center; }
+.stereo .knob-zone { position: relative; width: 17cqw; height: 17cqw; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.stereo .knob-zone.turning, .stereo .knob-zone.turning .knob { cursor: grabbing; }
 .stereo .ring { position: absolute; inset: 0; width: 100%; height: 100%; }
-.stereo .knob { width: 11.5cqw; height: 11.5cqw; border-radius: 50%; cursor: ns-resize; position: relative; touch-action: none;
+.stereo .knob { width: 11.5cqw; height: 11.5cqw; border-radius: 50%; cursor: grab; position: relative; touch-action: none;
   background: radial-gradient(circle at 40% 32%, #6a6c78 0%, #2a2a32 45%, #101014 75%), repeating-conic-gradient(#0008 0 4deg, transparent 4deg 9deg);
   background-blend-mode: overlay; box-shadow: 0 0.6cqw 1.2cqw #000c, inset 0 0.3cqw 0.4cqw #ffffff30, 0 0 0 0.4cqw #0a0a0e, 0 0 0 0.75cqw #4a4c58; }
 .stereo .knob i { position: absolute; left: 50%; top: 0.9cqw; width: 0.9cqw; height: 2.4cqw; margin-left: -0.45cqw; border-radius: 0.5cqw; background: #2de2e6; box-shadow: 0 0 1cqw #2de2e6; }
