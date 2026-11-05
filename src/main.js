@@ -165,7 +165,7 @@ async function boot() {
     setScreen(UI.onboard({
       profile, audio,
       onDone: (d) => {
-        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false }); diff = d.difficulty; crowds.setDifficulty(diff); resetProg();
+        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false }); diff = d.difficulty; crowds.setDifficulty(diff); stereo.reset(); resetProg();
         CARS.setPlate(d.plate); player.refresh(); garage.car.refresh(); goGarage('new');
       },
     }));
@@ -273,10 +273,10 @@ async function boot() {
     if (driving) run.playT += dt;
     if (cine) { // the earth dances: no driving, the camera is on rails
       finale.cine(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
-      crowds.update(t, dt, vehicle, stereo.rating(), radio.station.bpm, camera);
+      crowds.update(t, dt, vehicle, stereo.rating(), stereo.bpm, camera);
     } else if (state === 'drive' && !modal && free.on) {
       free.update(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
-      crowds.update(t, dt, vehicle, stereo.rating(), radio.station.bpm, camera); dialogue.update(dt);
+      crowds.update(t, dt, vehicle, stereo.rating(), stereo.bpm, camera); dialogue.update(dt);
       if (Input.hit('KeyF', 'Escape')) toggleFree(false);
     } else if (driving) {
       const inp = Input.drive();
@@ -312,7 +312,7 @@ async function boot() {
       const target = rating.db > 0 ? rating.db + (Math.min(1, lvl * 5) - 0.5) * 1.2 : 0; // ±0.6 dB ≈ ±15% watts
       dbShown += (target - dbShown) * Math.min(1, dt * 8);
       hud.update(dt, vehicle, dbShown < 1 ? 0 : dbShown);
-      crowds.update(t, dt, vehicle, rating, radio.station.bpm, camera);
+      crowds.update(t, dt, vehicle, rating, stereo.bpm, camera);
       const volOk = stereo.st.vol >= stereo.unit.maxVol, trunkOk = trunk.open && trunk.amt > 0.9, playing = rating.kind === 'music';
       finale.drive(dt, { loudest: isLoudest(build), done: city30.filter((g) => fans.has(g.id)).length, total, volOk, trunkOk, playing, maxed: volOk && trunkOk && playing, maxVol: stereo.unit.maxVol });
       dialogue.update(dt); tags.update(crowds.groups, camera, t, stereo.reach());

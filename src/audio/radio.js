@@ -1,4 +1,4 @@
-/* radio.js — placeholder synth radio (until real MP3s). Everything plays into the car stereo input.
+/* radio.js — the synth radio (your own songs: audio/player.js). Everything plays into the car stereo input.
    Two stations: a cumbia-ish groove and a synthwave cruise. Q / E switch stations. */
 const N = (semi) => 55 * Math.pow(2, semi / 12); // semitones above A1
 

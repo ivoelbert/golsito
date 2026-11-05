@@ -44,7 +44,8 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | A D / ← → | Steer |
 | Space | Handbrake (drift) |
 | Q / E | Radio preset (previous / next) |
-| Mouse | The stereo under the car: grab the volume knob and turn it like a real one (clockwise = louder), or scroll, EQ, LOUD, SRC, TRUNK, presets 1–6 |
+| Mouse | The stereo under the car: grab the volume knob and turn it like a real one (clockwise = louder), or scroll, EQ, LOUD, SRC, ⏏, TRUNK, presets 1–6 |
+| SRC / ⏏ / drop a file | Play your own song: SRC switches radio ⇄ your song (asks for a file the first time), ⏏ loads another, or drop an audio file on the window. It loops through the same wrecked stereo; its level is matched to the radio and its tempo estimated so the crowds dance on time. Not saved: pick it again after a reload. |
 | T | Open / close the trunk (parked; driving off slams it shut). Doubles the trunk's power |
 | Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |
@@ -172,7 +173,8 @@ src/
   game/                input, vehicle physics, chase camera, traffic
   audio/audio.js       sfx (tire squeal, crashes, horn, the finale rumble) and the car stereo chain
   audio/engine.js      the engine: a procedural four-cylinder (firing pulses, rasp, exhaust resonances, turbo whistle, blow-off, overrun pops)
-  audio/radio.js       placeholder synth radio (two stations) feeding the stereo
+  audio/radio.js       synth radio (two stations) feeding the stereo
+  audio/player.js      your own song: decode, loudness match, tempo estimate, loop into the stereo
   ui/                  HUD (minimap, speed, power meter, next-upgrade hint), the head unit, subtitles + crowd tags, the shop screen, the trunk editor, menu screens
 ```
 
