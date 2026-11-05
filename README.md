@@ -52,7 +52,7 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | C | Camera (chase / far / bumper) |
 | F | *(with `?debug`)* Free camera: WASD move, click + mouse (or arrows) look, E / Q up and down, Shift fast, F to go back |
 | B | *(with `?debug`)* Copy a debug report to the clipboard (repro links, car/camera state, render stats, recent errors). Paste it in chat |
-| R | Back to Ocean Drive |
+| R (hold 3 s) | Back to Ocean Drive. A tap does nothing; if you've been stuck for a few seconds the HUD suggests it |
 | Esc | Pause |
 
 ## The map

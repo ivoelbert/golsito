@@ -66,6 +66,12 @@ async function boot() {
   const hud = new HUD($('#hud'), city.shops.sites);
   const stereo = new Stereo($('#hud'), audio, radio, profile?.stereo || {}, (st) => save({ stereo: st }), () => toggleTrunk());
   let bounce = 0, dbShown = 0;
+  // R: hold it 3 s to go back to Ocean Drive (a tap does nothing, so hitting R instead of T is harmless).
+  // Stuck = pressing W or S for 4 s and still within 4 m of where you started: the HUD then suggests it.
+  const RESET_HOLD = 3, STUCK_AFTER = 4;
+  let resetT = -1; // how long R has been held this press (-1: it isn't)
+  const stuck = { x: 0, z: 0, tryT: 0, idleT: 0, on: false };
+  const unstick = () => Object.assign(stuck, { x: vehicle.x, z: vehicle.z, tryT: 0, idleT: 0, on: false });
 
   /* ---------- progression: cash, the build, the crowds you've won over (saved) ---------- */
   const PROG = 2; // bump to reset everyone's progress
@@ -292,7 +298,12 @@ async function boot() {
       if (Input.hit('KeyC')) { chase.cycle(); hud.toast('Camera: ' + chase.modeName, 1.2); }
       if (Input.hit('KeyQ')) stereo.external(-1);
       if (Input.hit('KeyE')) stereo.external(1);
-      if (Input.hit('KeyR')) { vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); }
+      if (Math.hypot(vehicle.x - stuck.x, vehicle.z - stuck.z) > 4) unstick();
+      else if (inp.throttle || inp.brake) { stuck.idleT = 0; if ((stuck.tryT += dt) > STUCK_AFTER) stuck.on = true; }
+      else if ((stuck.idleT += dt) > 1.5) stuck.tryT = 0; // let go for a bit: start counting again (the hint, once up, stays until you move)
+      if (Input.hit('KeyR')) resetT = 0; // the press has to start while driving
+      if (resetT >= 0 && !Input.down('KeyR')) resetT = -1;
+      else if (resetT >= 0 && (resetT += dt) >= RESET_HOLD) { resetT = -1; vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); unstick(); hud.toast('Back on Ocean Drive', 1.6); }
       if (Input.hit('Escape')) openPause();
       if (DEBUG && Input.hit('KeyF')) toggleFree(true);
       if (Input.hit('KeyT')) toggleTrunk();
@@ -341,6 +352,8 @@ async function boot() {
         if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
       }
     }
+    if (!driving) resetT = -1;
+    hud.setHold(driving && resetT >= 0 ? resetT / RESET_HOLD : null, driving && stuck.on);
     if (state !== 'drive' || !modal) t += dt;
     if (state === 'garage') {
       const L = garageLayout(); garage.setScreenX(L.carX / innerWidth); screen?.layout?.(L);

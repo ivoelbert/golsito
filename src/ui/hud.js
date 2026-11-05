@@ -40,11 +40,12 @@ export class HUD {
       <div class="street"></div>
       <div class="toast"></div>
       <div class="prompt"></div>
+      <div class="hold"><span></span><div class="track"><i></i></div></div>
       <div class="fbar"><b></b><div class="track"><i></i></div><span></span></div>`;
     this.mm = root.querySelector('.mm canvas').getContext('2d');
     this.el = { n: root.querySelector('.spd .n'), gear: root.querySelector('.gear'), pow: root.querySelector('.pow'), sdb: root.querySelector('.sdb'), bars: [...root.querySelectorAll('.bars i')],
       clock: root.querySelector('.clock'), cash: root.querySelector('.cash'), street: root.querySelector('.street'), toast: root.querySelector('.toast'), north: root.querySelector('.mm-n'),
-      goal: root.querySelector('.goal'), prompt: root.querySelector('.prompt'), lab: root.querySelector('.spl .lab'), fbar: root.querySelector('.fbar') };
+      goal: root.querySelector('.goal'), prompt: root.querySelector('.prompt'), hold: root.querySelector('.hold'), lab: root.querySelector('.spl .lab'), fbar: root.querySelector('.fbar') };
     this.minutes = 21 * 60 + 47; this.lastStreet = ''; this.toastT = 0; this.streetT = 0; this.cash = 0; this.promptOn = null;
     this.marks = []; // extra minimap dots: { x, z, color, big } (the crowds left in the mission, the antenna)
   }
@@ -71,6 +72,15 @@ export class HUD {
   setPrompt(html, color) {
     if (html === this.promptOn) return; this.promptOn = html;
     this.el.prompt.classList.toggle('on', !!html); if (html) { this.el.prompt.innerHTML = html; this.el.prompt.style.setProperty('--shop', color || 'var(--cyan)'); }
+  }
+  // hold R to go back to Ocean Drive: p 0..1 while R is held (null when it isn't); hint = you look stuck, so suggest it
+  setHold(p, hint) {
+    const el = this.el.hold, mode = p != null ? 'on' : hint ? 'hint' : '';
+    if (mode !== this.holdMode) {
+      this.holdMode = mode; el.className = 'hold ' + mode;
+      if (mode) el.querySelector('span').innerHTML = mode === 'hint' ? 'Stuck? Hold <kbd>R</kbd> to go back to Ocean Drive' : 'Hold <kbd>R</kbd> · back to Ocean Drive';
+    }
+    if (mode) el.querySelector('i').style.width = ((p || 0) * 100).toFixed(1) + '%'; // (released: the bar fades out as it was)
   }
   setLabel(text) { if (this.el.lab.textContent !== text) this.el.lab.textContent = text; }
   toast(text, secs = 2.2) { this.el.toast.textContent = text; this.el.toast.classList.add('on'); this.toastT = secs; }
