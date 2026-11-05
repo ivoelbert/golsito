@@ -284,7 +284,7 @@ async function boot() {
       vehicle.impact = 0; vehicle.landed = 0;
       if (traffic.update(dt, vehicle, t)) audio.beep(415, 0.25, 0.05);
       chase.update(dt, vehicle);
-      audio.engine(vehicle.rpm, inp.throttle); audio.skid(vehicle.slip);
+      audio.engine(vehicle.rpm, inp.throttle, true, vehicle.gear); audio.skid(vehicle.slip);
       audio.horn(Input.down('KeyH'));
       if (Input.hit('KeyC')) { chase.cycle(); hud.toast('Camera: ' + chase.modeName, 1.2); }
       if (Input.hit('KeyQ')) stereo.external(-1);

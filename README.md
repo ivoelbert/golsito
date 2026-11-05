@@ -170,7 +170,8 @@ src/
   game/loud.js         watts ↔ dB, distance falloff, number + money formatting
   game/finale.js       the endgame: the FM crew's MAX IT bar, the earthquake camera, dust, lights out, the fade
   game/                input, vehicle physics, chase camera, traffic
-  audio/audio.js       engine synth, sfx, and the car stereo chain (bass shelf → drive → output)
+  audio/audio.js       sfx (tire squeal, crashes, horn, the finale rumble) and the car stereo chain
+  audio/engine.js      the engine: a procedural four-cylinder (firing pulses, rasp, exhaust resonances, turbo whistle, blow-off, overrun pops)
   audio/radio.js       placeholder synth radio (two stations) feeding the stereo
   ui/                  HUD (minimap, speed, power meter, next-upgrade hint), the head unit, subtitles + crowd tags, the shop screen, the trunk editor, menu screens
 ```

@@ -1,7 +1,7 @@
 /* audio.js — Web Audio graph.
    music ──► [CAR STEREO: input → EQ (bass / mid / treble) → boom (subs) → honk (roof horns) → VOLUME (pre-gain + drive) → clipper → makeup → mute] ──► analyser ──► master ──► safety limiter ──► speakers
                                                                             └► rattle: the bass, squared off and band-passed = door panels buzzing ─┘
-   engine / skid / crash / horn ──► sfx ──► master
+   engine (engine.js) / skid / crash / horn ──► sfx ──► master
    The head unit has a clean limit: turn it past that and the clipper squares the waveform off (CLIP light).
    That's the thing the game will let you upgrade (and abuse). The final limiter protects real ears. */
 function clipCurve(k) { // soft clip: linear-ish below ~0.5, flattens hard near 1
@@ -9,6 +9,8 @@ function clipCurve(k) { // soft clip: linear-ish below ~0.5, flattens hard near 
   for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 4 - 2; c[i] = Math.tanh(k * x) / t; }
   return c;
 }
+import { makeEngine } from './engine.js';
+
 export const EQ_PRESETS = {
   FLAT: { bass: 0, mid: 0, treble: 0 },
   POP: { bass: 3, mid: 1, treble: 3 },
@@ -58,23 +60,14 @@ export class AudioSys {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = nb;
 
-    // engine: two detuned oscillators + sub + rumble noise through a lowpass
-    const eg = this.eng = {};
-    eg.out = ctx.createGain(); eg.out.gain.value = 0; eg.out.connect(this.sfx);
-    eg.lp = ctx.createBiquadFilter(); eg.lp.type = 'lowpass'; eg.lp.Q.value = 2; eg.lp.connect(eg.out);
-    eg.o1 = ctx.createOscillator(); eg.o1.type = 'sawtooth';
-    eg.o2 = ctx.createOscillator(); eg.o2.type = 'square';
-    eg.sub = ctx.createOscillator(); eg.sub.type = 'sine';
-    const g1 = ctx.createGain(), g2 = ctx.createGain(), g3 = ctx.createGain(); g1.gain.value = 0.5; g2.gain.value = 0.25; g3.gain.value = 0.7;
-    eg.o1.connect(g1); eg.o2.connect(g2); eg.sub.connect(g3); g1.connect(eg.lp); g2.connect(eg.lp); g3.connect(eg.lp);
-    eg.noise = this.noise(true); const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 220; nf.Q.value = 0.8;
-    eg.ng = ctx.createGain(); eg.ng.gain.value = 0.25; eg.noise.connect(nf); nf.connect(eg.ng); eg.ng.connect(eg.lp);
-    [eg.o1, eg.o2, eg.sub, eg.noise].forEach((o) => o.start());
+    // engine: a procedural four-cylinder (engine.js)
+    this.eng = makeEngine(ctx, nb, this.sfx);
 
-    // tire skid
+    // tire squeal: two narrow bands of noise (a pitched screech, not a hiss) with a slow wobble
     this.skidG = ctx.createGain(); this.skidG.gain.value = 0;
-    const sk = this.noise(true), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 3;
-    sk.connect(bp); bp.connect(this.skidG); this.skidG.connect(this.sfx); sk.start();
+    const sk = this.noise(true), b1 = ctx.createBiquadFilter(), b2 = ctx.createBiquadFilter(), wob = ctx.createOscillator(), wobD = ctx.createGain();
+    b1.type = b2.type = 'bandpass'; b1.frequency.value = 980; b1.Q.value = 9; b2.frequency.value = 1960; b2.Q.value = 7; wob.frequency.value = 6.5; wobD.gain.value = 60;
+    sk.connect(b1); sk.connect(b2); b1.connect(this.skidG); b2.connect(this.skidG); wob.connect(wobD); wobD.connect(b1.frequency); this.skidG.connect(this.sfx); sk.start(); wob.start();
   }
   noise(loop) { const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf; n.loop = loop; return n; }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
@@ -135,13 +128,8 @@ export class AudioSys {
     return out;
   }
   bass() { if (!this.ctx) return 0; this.analyser.getByteFrequencyData(this.freq); let s = 0; for (let i = 1; i < 6; i++) s += this.freq[i]; return s / (5 * 255); }
-  engine(rpm, throttle, on = true) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, e = this.eng, f = (rpm / 60) * 2;
-    e.o1.frequency.setTargetAtTime(f, t, 0.03); e.o2.frequency.setTargetAtTime(f * 1.007, t, 0.03); e.sub.frequency.setTargetAtTime(f * 0.5, t, 0.03);
-    e.lp.frequency.setTargetAtTime(220 + rpm * 0.22 + throttle * 900, t, 0.05);
-    e.out.gain.setTargetAtTime(on ? 0.07 + throttle * 0.08 + (rpm / 6400) * 0.05 : 0, t, 0.08);
-  }
-  skid(amount) { if (this.ctx) this.skidG.gain.setTargetAtTime(Math.min(0.22, Math.max(0, amount - 3) * 0.03), this.ctx.currentTime, 0.05); }
+  engine(rpm, throttle, on = true, gear = 1) { if (this.ctx) this.eng.update(rpm, throttle, on, gear); }
+  skid(amount) { if (this.ctx) this.skidG.gain.setTargetAtTime(Math.min(0.3, Math.max(0, amount - 3) * 0.04), this.ctx.currentTime, 0.05); }
   crash(power) {
     if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime, p = Math.min(1, power / 14);
     const n = this.noise(false), lp = ctx.createBiquadFilter(), g = ctx.createGain();
