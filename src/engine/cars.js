@@ -395,6 +395,8 @@ export function buildCars() {
     }
     const ex = new T.Mesh(new T.CylinderGeometry(0.058, 0.058, 0.18, 10, 1, true), P.mat(e, { color: 0xd8d8e6, envMap: ENV, envAmt: 1.1, side: T.DoubleSide }));
     ex.rotation.z = Math.PI / 2; ex.position.set(0.03, body.bot(0) + 0.03, 0.42); inner.add(ex);
+    const soot = new T.Mesh(new T.CircleGeometry(0.056, 10), P.mat(e, { color: 0x060408 })); // the tube is open: a sooty plug just inside its end (it only sticks out ~6 cm past the bumper), so it reads as a hole
+    soot.rotation.x = -Math.PI / 2; soot.position.y = 0.065; ex.add(soot);
     // tail-light halos
     for (const [nx, y] of sp.halos) for (const s of [1, -1]) {
       const h = A.halo(0xff2a3a, 0.75, 0.85); h.position.set(-0.06, y, s * nx * r0.hw); inner.add(h);
