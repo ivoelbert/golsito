@@ -72,7 +72,7 @@ export function needFor(K, j, n, diff = 'normal') {
   return Math.max(1, floorNice(Math.min(top * (bot / top) ** u, top * 0.97)));
 }
 export const REVISIT = 0.25; // fans you've already won over tip 25% when you come back (after the cooldown)
-export const CORTES = 3, CORTES_TIP = 0.3; // after the first payout they dare you: 3 cortes next to them → a tip of 30% of the reward
+export const CORTES = 5, CORTES_TIP = 0.3; // after the first payout they dare you: 5 cortes next to them → a tip of 30% of the reward
 
 export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal') {
   const A = ASSETS, rnd = A.rng(4321), groups = [], people = [];
