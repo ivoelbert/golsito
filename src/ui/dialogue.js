@@ -1,7 +1,7 @@
 /* dialogue.js — PS2-style subtitles with mumbled gibberish voices, loudness tags over nearby crowds, and "+$" popups. */
 import * as THREE from 'three';
 import { fmtW, money, niceMoney, atDistance, NEAR } from '../game/loud.js';
-import { REVISIT, TIPS, TIP_EVERY, TIP_SHARE } from '../world/people.js';
+import { REVISIT, CORTES, CORTES_TIP } from '../world/people.js';
 
 const CPS = 32; // typewriter speed (characters per second); the mumble is spread over the same time
 
@@ -17,14 +17,18 @@ export class Dialogue {
   }
   start(msg) {
     this.cur = { ...msg, t: 0 }; this.who.textContent = msg.who; this.who.style.color = msg.color || '#ff4fa3';
-    this.el.classList.add('on'); this.a.mumble(msg.text, msg.text.length / CPS, msg.voice);
+    this.el.classList.add('on'); this.cur.mouth = this.a.mumble(msg.text, msg.text.length / CPS, msg.voice);
   }
   update(dt) {
     const c = this.cur; if (!c) return;
     c.t += dt; this.line.textContent = c.text.slice(0, Math.floor(c.t * CPS));
-    if (c.t > c.text.length / CPS + 2.4) { this.cur = null; this.el.classList.remove('on'); if (this.queue.length) this.start(this.queue.shift()); }
+    if (c.t > c.text.length / CPS + 2.4 || (c.valid && !c.valid())) { // done, or no longer true (the dare once they've tipped): next
+      c.mouth?.stop(); this.cur = null; this.el.classList.remove('on');
+      while (this.queue.length && this.queue[0].valid && !this.queue[0].valid()) this.queue.shift(); // no longer true: skip it
+      if (this.queue.length) this.start(this.queue.shift());
+    }
   }
-  clear() { this.cur = null; this.queue.length = 0; this.el.classList.remove('on'); }
+  clear() { this.cur?.mouth?.stop(); this.cur = null; this.queue.length = 0; this.el.classList.remove('on'); }
 }
 
 // what it would take to win a crowd over from here (the yellow line under its tag). s = Stereo.reach()
@@ -66,15 +70,15 @@ export class CrowdTags {
         g.tagX = el.style.left; g.tagY = el.style.top; return;
       }
       const paid = t < g.paidUntil, ok = g.heard >= g.need, fan = this.isFan(g.id);
-      const filling = g.state === 'dance' && !g.done, tipping = !filling && paid && g.tips > 0; // after the payout: tips while you keep it up
-      el.className = 'ctag ' + (filling ? 'dance' : tipping ? 'tip' : g.state === 'dance' ? 'dance' : ok ? 'ok' : 'no') + (paid && !tipping ? ' paid' : '');
-      el.querySelector('b').textContent = tipping ? `stay for tips · ${TIPS - g.tips}/${TIPS}` : `needs ${fmtW(g.need)}`;
-      el.querySelector('span').textContent = tipping ? `${g.K.name} · ${money(niceMoney(g.reward * TIP_SHARE))} each`
+      const filling = g.state === 'dance' && !g.done, daring = !filling && paid && g.dare; // after the payout: they dare you to do cortes for a tip
+      el.className = 'ctag ' + (filling ? 'dance' : daring ? 'tip' : g.state === 'dance' ? 'dance' : ok ? 'ok' : 'no') + (paid && !daring ? ' paid' : '');
+      el.querySelector('b').textContent = daring ? `tirá cortes! · ${g.cortes}/${CORTES}` : `needs ${fmtW(g.need)}`;
+      el.querySelector('span').textContent = daring ? `${g.K.name} · ${money(niceMoney(g.reward * CORTES_TIP))} tip`
         : paid ? `${g.K.name} · paid ✓` : fan ? `${g.K.name} · fans · ${money(niceMoney(g.reward * REVISIT))}` : `${g.K.name} · ${money(g.reward)}`;
-      el.querySelector('i').textContent = !g.inRange ? 'come closer' : g.heard > 0 ? `you: ${fmtW(g.heard)}` : '';
-      el.querySelector('em').textContent = g.inRange && !ok && reach && (!paid || tipping) ? coach(g, reach) : '';
-      // the bar: how long until they pay (green), then until the next tip (gold)
-      const bar = el.querySelector('u'), p = filling ? g.hype / this.hype : tipping ? 1 - Math.max(0, g.tipT) / TIP_EVERY : null;
+      el.querySelector('i').textContent = !g.inRange ? 'come closer' : daring ? '' : g.heard > 0 ? `you: ${fmtW(g.heard)}` : '';
+      el.querySelector('em').textContent = daring ? (g.inRange ? 'stop + hold Space + tap W' : '') : g.inRange && !ok && reach && !paid ? coach(g, reach) : '';
+      // the bar: how long until they pay (green), then the cortes they want (gold)
+      const bar = el.querySelector('u'), p = filling ? g.hype / this.hype : daring ? g.cortes / CORTES : null;
       bar.style.display = p != null ? 'block' : 'none'; if (p != null) bar.style.setProperty('--p', Math.round(p * 100) + '%');
       g.tagX = el.style.left; g.tagY = el.style.top;
     });

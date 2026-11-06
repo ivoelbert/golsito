@@ -48,6 +48,8 @@ export const LINES = {
   again: ['You again! Still sounds amazing.', 'We already paid you, but keep it coming!', 'Free show! Love it.'],
   fan: ['You again! Here, a little something for the show.', 'Our favorite car is back! Have a tip.', 'Back for more? Take this, crack.', 'We know this car! Here, for the bass.'],
   leave: ['Hey! Come back, we were just getting into it!', 'Where are you going?! The party is HERE!', "Noooo, don't leave us!"],
+  dare: ['Now tirá unos cortes, dale! Make it pop!', 'Does this thing do cortes? Show us!', 'Come on, rev it! Cortes, cortes, cortes!', 'Bet you can\'t make it bang. Tirá cortes!'],
+  cortes: ['¡ESOOO! What cortes! Take this!', 'BOOM! My heart stopped! Here, for the cortes!', '¡Qué cortes, loco! Have a tip!', 'The whole block heard that! Take it, take it!'],
 };
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 // money grows a bit faster than the square root of the watts a crowd wants: 5 W → $30, 800 W → $630, 20 kW → $4,300, 100 kW → $11,000
@@ -70,7 +72,7 @@ export function needFor(K, j, n, diff = 'normal') {
   return Math.max(1, floorNice(Math.min(top * (bot / top) ** u, top * 0.97)));
 }
 export const REVISIT = 0.25; // fans you've already won over tip 25% when you come back (after the cooldown)
-export const TIPS = 3, TIP_EVERY = 4, TIP_SHARE = 0.1; // after the first payout: 3 tips of 10%, one every 4 s while you keep it up
+export const CORTES = 3, CORTES_TIP = 0.3; // after the first payout they dare you: 3 cortes next to them → a tip of 30% of the reward
 
 export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal') {
   const A = ASSETS, rnd = A.rng(4321), groups = [], people = [];
@@ -114,7 +116,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     if (!spot) continue;
     const [x, z] = spot;
     const g = { id, kind, K, x, z, y: heightAt(x, z), ring, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
-      paidUntil: 0, tips: 0, tipT: 0, cheer: 0, meh: 0, lastLine: '' };
+      paidUntil: 0, dare: false, cortes: 0, cheer: 0, meh: 0, lastLine: '' };
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rnd() * 0.4, px = x + Math.cos(a) * ring, pz = z + Math.sin(a) * ring;
       const p = { g, x: px, z: pz, y: heightAt(px, pz), yaw: Math.atan2(x - px, z - pz), ph: rnd() * 10, style: Math.floor(rnd() * 3), role: pick(rnd, K.roles), scale: K.old ? 0.94 : 0.92 + rnd() * 0.14,
@@ -164,7 +166,10 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
 
   function animate(p, i, t, dt, carX, carZ, beat) {
     const g = p.g, ph = p.ph; Object.assign(O, { sway: 0, bounce: 0, lean: 0, twist: 0, headX: 0, headY: 0, armL: 0, armR: 0, outL: 0.08, outR: 0.08, legL: 0, legR: 0 });
-    if (g.state === 'dance') {
+    if (g.cheer > 0 && g.state !== 'dance') {                                                                                                  // a corte: everybody jumps
+      face(p, carX, carZ, Math.min(1, dt * 4));
+      O.bounce = Math.abs(Math.sin(t * 9 + ph)) * 0.3; O.armL = O.armR = -2.8; O.outL = O.outR = 0.35; O.headX = -0.25;
+    } else if (g.state === 'dance') {
       face(p, carX, carZ, Math.min(1, dt * 2));
       const b = beat * Math.PI + ph, hop = Math.abs(Math.sin(b));
       O.bounce = hop * (g.cheer > 0 ? 0.32 : 0.12); O.sway = Math.sin(b) * 0.12; O.twist = Math.sin(b * 0.5) * 0.35; O.headX = -0.15 + hop * 0.2;
@@ -172,6 +177,9 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
       else if (p.style === 1) { O.armL = -1.1 + Math.sin(b) * 0.5; O.armR = -1.1 - Math.sin(b) * 0.5; O.outL = O.outR = 0.25; }               // cumbia arms
       else { O.armR = -2.6 + Math.sin(b * 2) * 0.3; O.outR = 0.2; O.armL = -0.4; }                                                              // point at the sky
       O.legL = Math.sin(b) * 0.35; O.legR = -Math.sin(b) * 0.35;
+    } else if (g.dare && g.inRange) {                                                                                                         // daring you: fist pumps
+      face(p, carX, carZ, Math.min(1, dt * 2.5));
+      O.armR = -2.3 + Math.sin(t * 7 + ph) * 0.55; O.outR = 0.25; O.armL = -0.5; O.headX = -0.1; O.bounce = Math.abs(Math.sin(t * 3.5 + ph)) * 0.05;
     } else if (g.state === 'listen') {
       face(p, carX, carZ, Math.min(1, dt * 2.5));
       O.armL = O.armR = -1.05; O.outL = O.outR = -0.55; O.headX = Math.sin(t * 2.2 + ph) * 0.05;                                                // arms crossed, judging
@@ -187,21 +195,21 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
 
   /* ---------- the rules ----------
      You have to be parked close (HEAR m), no matter how loud you are. Loud enough for START s → they start dancing (silently).
-     Keep it up for HYPE s (the bar on their tag) → they cheer, talk and pay; stay longer for a few tips.
+     Keep it up for HYPE s (the bar on their tag) → they cheer, talk and pay, then dare you to tirar cortes: CORTES of them in range → a tip.
      Too quiet → after a few seconds they tell you off. Cut the music or drive off mid-dance → they complain, the hype drains. */
   const HEAR = 16, START = 1, HYPE = 6, COOLDOWN = 240;
-  const say = (g, type) => {
+  const say = (g, type, valid) => { // valid(): checked again if the line has to wait in the queue (a stale dare shouldn't play after the tip)
     const pool = LINES[type]; let line = pick(Math.random, pool); if (pool.length > 1) while (line === g.lastLine) line = pick(Math.random, pool);
     g.lastLine = line; const p = pick(Math.random, g.members);
-    hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text: line.replace('{T}', fmtW(g.need)), voice: p.voice });
+    hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text: line.replace('{T}', fmtW(g.need)), voice: p.voice, valid });
   };
-  // first time: the full reward + tips, and they become fans. Fans tip 25% when you come back after the cooldown.
+  // first time: the full reward, they become fans and dare you to do cortes (api.corte). Fans tip 25% when you come back after the cooldown.
   const payout = (g, t) => {
     g.done = true; g.cheer = 1.4;
     if (t <= g.paidUntil) { say(g, 'again'); return; }
     g.paidUntil = t + COOLDOWN;
-    if (!hooks.isFan(g.id)) { hooks.fan(g.id); g.tips = TIPS; g.tipT = TIP_EVERY; hooks.pay(g, g.reward, 'reward'); say(g, 'accept'); }
-    else { g.tips = 0; hooks.pay(g, niceMoney(g.reward * REVISIT), 'fan'); say(g, 'fan'); }
+    if (!hooks.isFan(g.id)) { hooks.fan(g.id); g.dare = true; g.cortes = 0; hooks.pay(g, g.reward, 'reward'); say(g, 'accept'); say(g, 'dare', () => g.dare); }
+    else { g.dare = false; hooks.pay(g, niceMoney(g.reward * REVISIT), 'fan'); say(g, 'fan'); }
   };
   const stopDancing = (g, line) => { g.state = g.inRange ? 'listen' : 'idle'; g.done = false; g.meh = 1.2; g.saidLow = true; if (line) say(g, line); };
   const api = {
@@ -209,6 +217,15 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     everyone: false, // the finale: the whole city dances, wherever they are
     // a line from someone in the group (used by the finale for the FM crew)
     talk(g, text) { const p = pick(Math.random, g.members); hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text, voice: p.voice }); },
+    // a corte went off at x, z: everyone in earshot jumps, and a group that dared you counts it (CORTES of them → the tip)
+    corte(x, z, t) {
+      for (const g of groups) {
+        if (g.special || Math.hypot(x - g.x, z - g.z) >= HEAR) continue;
+        g.cheer = Math.max(g.cheer, 0.7);
+        if (!g.dare || t >= g.paidUntil) continue;
+        if (++g.cortes >= CORTES) { g.dare = false; g.cheer = 1.6; hooks.pay(g, niceMoney(g.reward * CORTES_TIP), 'tip'); say(g, 'cortes'); }
+      }
+    },
     // rating: { db, watts, kind: 'music' | 'static' | 'mute' | 'silent' }
     update(t, dt, player, rating, bpm, camera) {
       const beat = (t * (bpm || 100)) / 60, cx = camera.position.x, cz = camera.position.z;
@@ -219,17 +236,17 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
         g.heard = heard; g.dist = d; g.inRange = inRange; g.cheer = Math.max(0, g.cheer - dt); g.meh = Math.max(0, g.meh - dt);
         if (api.everyone) { g.state = 'dance'; g.cheer = 1; continue; }
         if (g.special) continue; // the FM crew: driven by game/finale.js
+        if (g.dare && t >= g.paidUntil) g.dare = false; // the dare runs out with the cooldown
         if (loudEnough) { g.hold += dt; g.low = 0; } else { g.hold = 0; g.low = inRange && rating.kind !== 'silent' ? g.low + dt : 0; }
         g.away = inRange ? 0 : g.away + dt;
 
         if (g.state === 'dance') {
           if (loudEnough) {
             if (!g.done) { g.hype += dt; if (g.hype >= HYPE) payout(g, t); }
-            else if (g.tips > 0 && t < g.paidUntil && (g.tipT -= dt) < 0) { g.tips--; g.tipT = TIP_EVERY; hooks.pay(g, niceMoney(g.reward * TIP_SHARE), 'tip'); }
           } else {
             g.hype = Math.max(0, g.hype - dt * 0.5);
             if (!inRange && g.away > 1) stopDancing(g, !g.done && g.hype > 1.5 ? 'leave' : null);
-            else if (inRange && g.low > 1.5) stopDancing(g, 'stop');
+            else if (inRange && g.low > 1.5) stopDancing(g, g.dare ? null : 'stop'); // (cutting the music to do cortes is fine)
           }
         } else {
           g.hype = Math.max(0, g.hype - dt * 0.5);

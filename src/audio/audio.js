@@ -153,9 +153,9 @@ export class AudioSys {
     o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
     o.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + d + 0.02);
   }
-  // Gibberish voice for subtitles: one formant-filtered blip per syllable, spread over `secs`.
+  // Gibberish voice for subtitles: one formant-filtered blip per syllable, spread over `secs`. Returns { stop() } to cut it short.
   mumble(text, secs, voice = { pitch: 180, bright: 1 }) {
-    if (!this.ctx) return; const ctx = this.ctx, t0 = ctx.currentTime + 0.03;
+    if (!this.ctx) return null; const ctx = this.ctx, t0 = ctx.currentTime + 0.03, line = ctx.createGain(); line.connect(this.voices);
     const n = Math.max(2, Math.round(text.replace(/[^\p{L}\p{N}]/gu, '').length / 2.3)), step = secs / n;
     const vowels = [[730, 1090], [270, 2290], [300, 870], [530, 1840], [570, 840], [440, 1020]];
     for (let i = 0; i < n; i++) {
@@ -165,10 +165,11 @@ export class AudioSys {
       const [f1, f2] = vowels[(Math.random() * vowels.length) | 0], g = ctx.createGain(), mix = ctx.createGain(); mix.gain.value = 1;
       for (const [f0, q, lvl] of [[f1, 5, 1], [f2, 7, 0.6]]) { const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f0 * voice.bright; b.Q.value = q; const bg = ctx.createGain(); bg.gain.value = lvl; o.connect(b); b.connect(bg); bg.connect(mix); }
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      mix.connect(g); g.connect(this.voices); o.start(t); o.stop(t + d + 0.03);
+      mix.connect(g); g.connect(line); o.start(t); o.stop(t + d + 0.03);
     }
     // duck the stereo a little so they can be heard
     const out = this.stereo.output.gain; out.setTargetAtTime(0.5, ctx.currentTime, 0.05); out.setTargetAtTime(1, ctx.currentTime + secs + 0.2, 0.25);
+    return { stop: () => line.gain.setTargetAtTime(0, ctx.currentTime, 0.02) };
   }
   /* ---------- the finale ---------- */
   // the big one: a falling sub drop and a crack, then the rumble takes over

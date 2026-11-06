@@ -18,7 +18,7 @@ import { Radio } from './audio/radio.js';
 import { HUD } from './ui/hud.js';
 import { Stereo } from './ui/stereo.js';
 import { Dialogue, CrowdTags } from './ui/dialogue.js';
-import { buildCrowds, DIFFICULTY, TIPS } from './world/people.js';
+import { buildCrowds, DIFFICULTY, CORTES } from './world/people.js';
 import * as UI from './ui/screens.js';
 import { loadProfile, saveProfile } from './profile.js';
 import { makeDebug, flash, recordError } from './game/debug.js';
@@ -113,7 +113,7 @@ async function boot() {
     say: (msg) => dialogue.say(msg),
     pay: (g, amount, kind) => {
       hud.cash += amount; run.earned += amount; tags.money(g, amount, kind); audio.coin(); refreshGoal(); saveProg();
-      if (kind === 'reward' && !profile?.sawTips) { save({ sawTips: true }); hud.toast(`Paid! Keep the music going: they'll tip you ${TIPS} more times`, 4.5); }
+      if (kind === 'reward' && !profile?.sawCortes) { save({ sawCortes: true }); hud.toast(`Paid! Now they want cortes: stop, hold Space and tap W (${CORTES} bangs for a tip)`, 5); }
     },
     isFan: (id) => fans.has(id),
     fan: (id) => { fans.add(id); },
@@ -295,7 +295,7 @@ async function boot() {
       chase.update(dt, vehicle);
       audio.engine(vehicle.rpm, inp.throttle, true, vehicle.gear, { free: vehicle.free, limiter: vehicle.limiter }); audio.skid(vehicle.slip);
       // cortes (Space + tapping W, stopped): each lift-off bangs and spits a flame; held at the limiter it crackles and flickers
-      if (vehicle.bang) { audio.bang(vehicle.bang); flameK = Math.max(flameK, 0.6 + vehicle.bang * 0.5); chase.bump(0.02 + vehicle.bang * 0.03); vehicle.bang = 0; }
+      if (vehicle.bang) { crowds.corte(vehicle.x, vehicle.z, t); audio.bang(vehicle.bang); flameK = Math.max(flameK, 0.6 + vehicle.bang * 0.5); chase.bump(0.02 + vehicle.bang * 0.03); vehicle.bang = 0; }
       if (vehicle.limiter && Math.random() < dt * 5) flameK = Math.max(flameK, 0.35 + Math.random() * 0.25);
       flameK *= Math.exp(-dt * 13); player.flame(Math.min(1.2, flameK));
       audio.horn(Input.down('KeyH'));

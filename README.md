@@ -43,7 +43,7 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | S / ↓ | Brake, then reverse |
 | A D / ← → | Steer |
 | Space | Handbrake (drift) |
-| Space + tap W (stopped) | Cortes: the clutch is in, so W just revs the engine. Every lift-off from high revs bangs and spits a flame; hold W and it bounces off the limiter |
+| Space + tap W (stopped) | Cortes: the clutch is in, so W just revs the engine. Every lift-off from high revs bangs and spits a flame; hold W and it bounces off the limiter. A crowd that just paid you dares you to do 3 for a tip |
 | Q / E | Radio preset (previous / next) |
 | Mouse | The stereo under the car: grab the volume knob and turn it like a real one (clockwise = louder), or scroll, EQ, LOUD, SRC, ⏏, TRUNK, presets 1–6 |
 | SRC / ⏏ / drop a file | Play your own song: SRC switches radio ⇄ your song (asks for a file when none is loaded), or drop an audio file on the window. ⏏ ejects it: if it was playing you're left with no source (silence) until SRC (pick another) or a preset / Q / E (radio). It loops through the same wrecked stereo; its level is matched to the radio and its tempo estimated so the crowds dance on time. Not saved: pick it again after a reload. |
@@ -70,7 +70,7 @@ All of it lives in `world/plan.js` (coastline, terrain, districts, streets). The
 
 ## Crowds
 
-Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the green bar on their tag) and they cheer, talk and pay. Stay and keep it up: the tag turns gold ("stay for tips · 0/3") and they tip 10% of the reward three more times, one every 4 seconds (the gold bar). The very first payout also says so in a toast. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish). While you're in range but too quiet, a yellow line under the tag says what's missing: `turn the knob up`, `open the trunk (T)`, `park closer` (any mix of those), or `too loud for your gear · upgrade first` when even everything maxed right next to them isn't enough.
+Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the green bar on their tag) and they cheer, talk and pay. Then they dare you to *tirar cortes*: the tag turns gold ("tirá cortes! · 0/3", with "stop + hold Space + tap W" under it) and they pump their fists at you. Bang 3 cortes within 16 m of them and they tip 30% of the reward on the spot. You can cut the music for it, and the dare stays open until their 4-minute cooldown runs out. Any crowd in earshot jumps on every bang. The very first payout also says so in a toast. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish). While you're in range but too quiet, a yellow line under the tag says what's missing: `turn the knob up`, `open the trunk (T)`, `park closer` (any mix of those), or `too loud for your gear · upgrade first` when even everything maxed right next to them isn't enough.
 
 The first time a group dances for you they pay the full reward and become fans (remembered in your save). Fans tip 25% of it when you come back, at most every 4 minutes: a fallback if you're short on cash, not a farm.
 
@@ -125,7 +125,7 @@ You start with $0 and the stock CD-2000 (200 W maxed out). The hint under your c
 | 6 | roof PA horns + generator (pirate) | $13,000 | ~100 kW* | Murga Los Sordos |
 | 7 | DSP-666 + two 21" subs + two 40 kW amps (pirate; sell the old trunk parts) | ~$19,300 net | ~213 kW* | the loudest car in the city → [the endgame](#the-endgame) |
 
-\* with the trunk open. A small economy sim (players go for the best-paying groups they can reach, in a semi-random order, and buy as soon as they can afford the next milestone) shows each milestone needs about 2–4.5 new groups, roughly two thirds to three quarters of each new tier, and never a revisit. The whole ladder costs about $51.6k; the city pays about $67k the first time around (plus tips), so when your car is maxed there are still about 9 crowds left for the endgame mission on Normal.
+\* with the trunk open. A small economy sim (players go for the best-paying groups they can reach, in a semi-random order, and buy as soon as they can afford the next milestone) shows each milestone needs about 2–4.5 new groups, roughly two thirds to three quarters of each new tier, and never a revisit. The whole ladder costs about $51.6k; the city pays about $67k the first time around (plus the cortes tips), so when your car is maxed there are still about 9 crowds left for the endgame mission on Normal.
 
 **Cabin parts** (head unit, door speakers, rear deck, bass tube, roof horns) just add watts. Buying a better one trades the old one in for half.
 
