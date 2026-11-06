@@ -63,9 +63,9 @@ const icon = (id, r, cell) => { const s = shapeOf(id, r), c = document.createEle
 export const catOf = (id) => ({ sub: 'subs', amp: 'amps' }[PARTS[id].kind] || 'elec');
 export const chip = (id, narrow) => { const p = PARTS[id], c = catOf(id), v = fmtW(p.subs || p.amps || p.elec || 0); return `<i class="te-chip ${c}">${narrow ? v : `${{ subs: 'SUB', amps: 'AMP', elec: 'PWR' }[c]} ${v}`}</i>`; }; // narrow: one cell wide, just the number
 
-export function trunkEditor(host, b, { onChange, onSell }) {
+export function trunkEditor(host, b, { onChange, onSell, fresh = [] }) {
   const el = document.createElement('div'); el.className = 'trunk-ed'; host.appendChild(el);
-  let drag = null, pend = null;
+  let drag = null, pend = null, isNew = []; // isNew[i]: bag item i was just bought (fresh holds their ids)
   function render() {
     const S = trunkSize(b);
     if (!S.w) { el.innerHTML = `<div class="te-empty"><b>No trunk build yet.</b><p>Chapa y Bajo (Barrio Color, the pink dot) builds your trunk. Then subs, amps and batteries go in here.</p></div>`; return; }
@@ -81,12 +81,12 @@ export function trunkEditor(host, b, { onChange, onSell }) {
         ${pw.overdraw ? '<div class="te-warn">Your amps want more juice than the electrics give. Expect flickering headlights.</div>' : ''}
       </div>
       <div class="te-right">
-        <div class="te-bagzone">
+        <div class="te-bagzone ${b.bag.length ? '' : 'empty'}">
           <div class="te-h">Bag <small>bought, not in the trunk (not playing)</small></div>
-          <div class="te-bag">${b.bag.length ? '' : '<p class="te-none">Empty.</p>'}</div>
-          <div class="te-drop">Drop here to take it out of the trunk</div>
+          <div class="te-bag"></div>
+          <div class="te-drop">Drop parts here to take them out of the trunk</div>
         </div>
-        <p class="te-help">Drag parts around · <kbd>R</kbd> or right-click while dragging to rotate · drag a part out of the trunk into the bag · click a bag item to auto-place it</p>
+        <p class="te-help">Drag parts around · <kbd>R</kbd> or right-click while dragging to rotate</p>
       </div>`;
     const grid = el.querySelector('.te-grid'), bag = el.querySelector('.te-bag');
     b.grid.forEach((it, i) => {
@@ -95,28 +95,28 @@ export function trunkEditor(host, b, { onChange, onSell }) {
       d.appendChild(icon(it.id, it.r, cell)); d.insertAdjacentHTML('beforeend', chip(it.id, s.w === 1)); grid.appendChild(d);
       d.addEventListener('pointerdown', (e) => start(e, { id: it.id, r: it.r, from: 'grid', i }, cell));
     });
+    const left = {}; fresh.forEach((id) => (left[id] = (left[id] || 0) + 1));
+    isNew = b.bag.map((id) => (left[id] > 0 ? (left[id]--, true) : false));
     b.bag.forEach((id, i) => {
-      const row = document.createElement('div'); row.className = 'te-bagitem'; row.title = 'Drag it into the trunk, or click to drop it in the first free spot';
-      row.innerHTML = `<span class="te-ic"></span><span class="te-nm">${PARTS[id].short} ${chip(id)}<small>${PARTS[id].w}×${PARTS[id].h}</small></span><button class="small">Sell ${money(sellPrice(id))}</button>`;
+      const row = document.createElement('div'); row.className = 'te-bagitem' + (isNew[i] ? ' new' : ''); row.title = 'Drag it into the trunk';
+      row.innerHTML = `<span class="te-ic"></span><span class="te-nm">${PARTS[id].short} ${chip(id)}${isNew[i] ? ' <b class="te-new">NEW</b>' : ''}<small>${PARTS[id].w}×${PARTS[id].h}</small></span><button class="small">Sell ${money(sellPrice(id))}</button>`;
       row.querySelector('.te-ic').appendChild(icon(id, 0, 14)); bag.appendChild(row);
       // the whole row is the handle: drag it into the trunk, or just click it to auto-place
       row.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || e.target.closest('button')) return; e.preventDefault();
         pend = { x: e.clientX, y: e.clientY, id, i, cell }; addEventListener('pointermove', pendMove); addEventListener('pointerup', pendUp);
       });
-      row.querySelector('button').addEventListener('click', () => { onSell(sellPrice(id), id); b.bag.splice(i, 1); changed(); });
+      row.querySelector('button').addEventListener('click', () => { onSell(sellPrice(id), id); leaveBag(i); changed(); });
     });
   }
   function pendMove(e) {
     if (!pend || Math.hypot(e.clientX - pend.x, e.clientY - pend.y) < 5) return;
     const p = pend; pendDone(); start(e, { id: p.id, r: 0, from: 'bag', i: p.i }, p.cell, true);
   }
-  function pendUp() {
-    if (!pend) return; const { id, i } = pend; pendDone();
-    const s = findFree(id); if (s) { b.bag.splice(i, 1); b.grid.push({ id, ...s }); changed(); } else flashMsg('No room for that. Move things around or sell something.');
-  }
+  function pendUp() { if (!pend) return; pendDone(); flashMsg('Drag it into the trunk'); } // a plain click: no auto-placing, you fit it in
+  // bag item i leaves the bag (into the trunk, or sold): it's not new anymore
+  function leaveBag(i) { const id = b.bag.splice(i, 1)[0]; if (isNew[i]) { const k = fresh.indexOf(id); if (k >= 0) fresh.splice(k, 1); } }
   function pendDone() { pend = null; removeEventListener('pointermove', pendMove); removeEventListener('pointerup', pendUp); }
-  const findFree = (id) => { const S = trunkSize(b); for (const r of PARTS[id].w === PARTS[id].h ? [0] : [0, 1]) for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) if (fits(b, id, x, y, r)) return { x, y, r }; return null; };
   const changed = () => { render(); onChange(); };
   function flashMsg(t) { const m = document.createElement('div'); m.className = 'te-flash'; m.textContent = t; el.appendChild(m); setTimeout(() => m.remove(), 1800); }
 
@@ -155,7 +155,7 @@ export function trunkEditor(host, b, { onChange, onSell }) {
     if (!apply) return render();
     const t = (drag = d, target()); drag = null;
     if (t.ok) {
-      if (d.from === 'grid') Object.assign(b.grid[d.i], { x: t.x, y: t.y, r: d.r }); else { b.bag.splice(d.i, 1); b.grid.push({ id: d.id, x: t.x, y: t.y, r: d.r }); }
+      if (d.from === 'grid') Object.assign(b.grid[d.i], { x: t.x, y: t.y, r: d.r }); else { leaveBag(d.i); b.grid.push({ id: d.id, x: t.x, y: t.y, r: d.r }); }
       return changed();
     }
     if (!t.over && d.from === 'grid') { b.grid.splice(d.i, 1); b.bag.push(d.id); return changed(); } // dropped outside the grid (the bag lights up): take it out

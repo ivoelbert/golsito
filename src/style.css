@@ -281,7 +281,7 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 .te-grid { position: relative; border-radius: 4px; background-color: #120c1a;
   background-image: linear-gradient(#ffffff14 1px, transparent 1px), linear-gradient(90deg, #ffffff14 1px, transparent 1px); background-size: var(--cell) var(--cell);
   box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--shop, #ff4fa3), 0 0 24px -4px var(--shop, #ff4fa3); }
-:root { --c-subs: #2de2e6; --c-amps: #ffa53a; --c-elec: #b98aff; }
+:root { --c-subs: #6a84ff; --c-amps: #ffa53a; --c-elec: #c58aff; } /* subs: Woofer King's blue, where you buy them */
 .te-item { position: absolute; cursor: grab; touch-action: none; }
 .te-item::after { content: ''; position: absolute; inset: 2px; border-radius: 4px; box-shadow: inset 0 0 0 2px var(--cc); opacity: .55; pointer-events: none; }
 .te-item.subs, .te-chip.subs, .te-bar.subs { --cc: var(--c-subs); } .te-item.amps, .te-chip.amps, .te-bar.amps { --cc: var(--c-amps); } .te-item.elec, .te-chip.elec, .te-bar.elec { --cc: var(--c-elec); }
@@ -295,7 +295,7 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 .te-bars { display: grid; gap: 6px; width: 100%; } /* stacked, on one scale: easy to compare */
 .te-bar { display: grid; grid-template-columns: 100px minmax(0, 1fr) 54px; gap: 8px; align-items: center; font-family: var(--f-hud); font-size: 12px; letter-spacing: .05em; }
 .te-bar span { color: var(--cc); display: flex; align-items: center; gap: 6px; white-space: nowrap; } .te-bar .sw { width: 10px; height: 10px; border-radius: 2px; background: var(--cc); flex: none; }
-.te-bar .track { height: 9px; background: #1a1028; border-radius: 5px; overflow: hidden; } .te-bar u { display: block; height: 100%; background: var(--cc); }
+.te-bar .track { height: 9px; border-radius: 5px; overflow: hidden; background: color-mix(in srgb, var(--cc) 16%, #120a1c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 40%, transparent); } .te-bar u { display: block; height: 100%; background: var(--cc); }
 .te-bar b { font-weight: 400; text-align: right; white-space: nowrap; }
 .te-bar.lim .track { box-shadow: 0 0 0 1.5px var(--pink); } .te-bar.lim b { color: var(--pink); }
 .te-out { font-size: 14px; color: var(--muted); } .te-out b { font-family: var(--f-hud); font-weight: 400; color: var(--text); } .te-out em { color: var(--pink); font-style: normal; }
@@ -307,6 +307,12 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 .te-bagzone.hot { border-color: var(--lime); background: #8dff9a14; }
 .te-drop { display: none; padding: 10px; text-align: center; color: var(--muted); font-size: 13px; }
 .te-bagzone.armed .te-drop { display: block; } .te-bagzone.hot .te-drop { color: var(--lime); }
+/* an empty bag is just the drop zone */
+.te-bagzone.empty .te-drop { display: block; padding: 22px 12px; border: 2px dashed var(--line); border-radius: 6px; }
+.te-bagzone.empty.armed, .te-bagzone.empty.hot { border-color: transparent; background: none; } .te-bagzone.empty.armed .te-drop { border-color: var(--muted); } .te-bagzone.empty.hot .te-drop { border-color: var(--lime); background: #8dff9a14; }
+.te-bagitem.new { border-color: var(--lime); box-shadow: 0 0 12px -2px var(--lime); }
+.te-new { display: inline-block; padding: 0 5px; border-radius: 3px; background: var(--lime); color: #10221a; font-family: var(--f-hud); font-weight: 400; font-size: 10px; line-height: 15px; letter-spacing: .06em; vertical-align: 1px; animation: newpulse .6s ease-in-out infinite alternate; }
+@keyframes newpulse { to { box-shadow: 0 0 8px var(--lime); } }
 .te-bag { display: grid; gap: 6px; min-height: 40px; }
 .te-none { margin: 0; color: var(--muted); font-size: 13px; }
 .te-bagitem { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: rgba(12,6,22,.6); cursor: grab; touch-action: none; }

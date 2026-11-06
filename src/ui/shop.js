@@ -29,6 +29,7 @@ export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onCl
   roomForHud(); addEventListener('resize', roomForHud);
   const q = (s) => el.querySelector(s), body = q('.sh-body');
   let editor = null, toastT = null;
+  const fresh = []; // parts bought this visit, still in the bag (marked NEW)
   const toast = (t, bad) => { const x = q('.sh-toast'); x.textContent = t; x.className = 'sh-toast on' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => (x.className = 'sh-toast'), 2200); };
 
   function info() {
@@ -53,13 +54,17 @@ export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onCl
       const mine = ids.filter((id) => groupOf(PARTS[id]) === g); if (!mine.length) return '';
       return `<h4 class="sh-group ${g}">${title}${sub ? ` <small>${sub}</small>` : ''}</h4><div class="sh-items">${mine.map(card).join('')}</div>`;
     }).join('');
-    body.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => { const r = onBuy(b.dataset.buy); toast(r.msg, !r.ok); shelf(); info(); }));
+    body.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.buy, r = onBuy(id); toast(r.msg, !r.ok);
+      if (r.ok && PARTS[id].slot === 'grid') { fresh.unshift(id); show('trunk'); } else shelf(); // a trunk part: go fit it in
+      info();
+    }));
   }
   function show(t) {
     tab = t; editor?.destroy(); editor = null;
     el.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     if (t === 'buy' && S) shelf();
-    else { body.innerHTML = ''; editor = trunkEditor(body, build, { onChange: () => { onChange(); info(); }, onSell: (amt, id) => { onSell(amt, id); toast(`Sold ${PARTS[id].short} for ${money(amt)}`); info(); } }); }
+    else { body.innerHTML = ''; editor = trunkEditor(body, build, { fresh, onChange: () => { onChange(); info(); }, onSell: (amt, id) => { onSell(amt, id); toast(`Sold ${PARTS[id].short} for ${money(amt)}`); info(); } }); }
   }
   el.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
   const close = () => onClose();

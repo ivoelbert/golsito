@@ -138,10 +138,14 @@ export function canBuy(b, id, cash) {
   return { ok: true, tradeIn };
 }
 // returns { cost, msg }
-export function buy(b, id) {
+// place: auto-place grid parts (only the dev presets do; players get them in the bag and fit them in themselves)
+export function buy(b, id, { place = false } = {}) {
   const p = PARTS[id]; let cost = p.price, msg = `${p.short} installed`;
   if (!b.got.includes(id)) b.got.push(id);
-  if (p.slot === 'grid') { if (autoPlace(b, id)) msg = `${p.short} placed in the trunk`; else if (repack(b, id)) msg = `${p.short} in · trunk re-arranged to fit it`; else { b.bag.push(id); msg = `${p.short} is in your bag: no room. Sell or move something in the trunk tab`; } }
+  if (p.slot === 'grid') {
+    if (place && (autoPlace(b, id) || repack(b, id))) msg = `${p.short} placed in the trunk`;
+    else { b.bag.unshift(id); msg = `${p.short} is in your bag: drag it into the trunk`; }
+  }
   else if (p.slot === 'trunk') { b.trunk = id; refit(b); msg = `${p.short}: ${p.gw}×${p.gh} trunk ready`; }
   else { if (b[p.slot] && b[p.slot] !== 'cd2000') cost -= sellPrice(b[p.slot]); b[p.slot] = id; }
   return { cost, msg };
@@ -181,7 +185,7 @@ export const statLine = (p) => {
 
 // dev / test presets: the recommended build at each milestone (?build=m3)
 export function presetBuild(m) {
-  const b = newBuild(), add = (...ids) => ids.forEach((id) => { const r = buy(b, id); void r; });
+  const b = newBuild(), add = (...ids) => ids.forEach((id) => buy(b, id, { place: true }));
   if (m >= 1) add('doors', 'deck');
   if (m >= 2) add('mp3', 'tube');
   if (m >= 3) add('hatch', 'sub12', 'amp2k', 'bat100');
