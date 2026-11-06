@@ -47,7 +47,7 @@ export function makeEngine(ctx, noiseBuf, dest) {
   const turbo = ctx.createOscillator(), turboG = gain(0); turbo.type = 'sine'; turbo.frequency.value = 1800; turbo.connect(turboG); turboG.connect(dest);
   [pulse, crank, wob, rasp, turbo, lim].forEach((o) => o.start(t0));
 
-  let thr = 0, boost = 0, lastT = t0, lastGear = 1, shiftT = 0, lastOn = false, nextCut = 0;
+  let thr = 0, boost = 0, lastT = t0, lastGear = 1, shiftT = 0, lastOn = false, nextCut = 0, pipe = 0; // pipe: the straight pipe is on
   // blow-off valve: a hiss that sweeps down
   function bov(amount) {
     const t = ctx.currentTime, n = noise(), bp = filt('bandpass', 3800, 0.9), g = gain(0);
@@ -92,7 +92,8 @@ export function makeEngine(ctx, noiseBuf, dest) {
   return {
     bang,
     // the straight pipe: bangs ~3 dB louder
-    setPipe(on) { bangOut.gain.setTargetAtTime(on ? 1.8 : 1.25, ctx.currentTime, 0.05); },
+    // the straight pipe (no muffler): the engine ~4 dB louder, rawer and with more exhaust body; bangs ~6 dB louder
+    setPipe(on) { pipe = on ? 1 : 0; const t = ctx.currentTime; bangOut.gain.setTargetAtTime(on ? 2.5 : 1.25, t, 0.05); body1.gain.setTargetAtTime(on ? 10 : 7, t, 0.05); body2.gain.setTargetAtTime(on ? 6.5 : 4.5, t, 0.05); },
     // rpm (900 idle … ~6900), throttle 0..1, on (false = silent), gear (1..5, for the shift dip),
     // rev: { free (revving in place: no load), limiter (held against the ignition cut) }
     update(rpm, throttle, on = true, gear = 1, rev = {}) {
@@ -113,12 +114,12 @@ export function makeEngine(ctx, noiseBuf, dest) {
       const r = Math.max(0, Math.min(1, (rpm - 900) / 5500)), idle = 1 - Math.min(1, (rpm - 900) / 700);
       const f = (rpm / 30) * (1 + (Math.random() - 0.5) * 0.02 * (0.3 + idle)); // firing rate, with a little unsteadiness (more at idle)
       pulse.frequency.setTargetAtTime(f, t, 0.025); crank.frequency.setTargetAtTime(f / 2, t, 0.025);
-      raspG.gain.setTargetAtTime(0.04 + thr * (0.1 + r * 0.12), t, 0.05);
+      raspG.gain.setTargetAtTime((0.04 + thr * (0.1 + r * 0.12)) * (1 + pipe * 0.6), t, 0.05);
       raspBp.frequency.setTargetAtTime(1000 + r * 1300, t, 0.05);
       drive.gain.setTargetAtTime(0.6 + thr * (0.65 + r * 0.5), t, 0.05);
-      lp.frequency.setTargetAtTime(620 + r * 800 + thr * (600 + r * 1800), t, 0.06);
+      lp.frequency.setTargetAtTime(620 + r * 800 + thr * (600 + r * 1800) + pipe * (250 + thr * 500), t, 0.06);
       const shift = shiftT > 0 ? 0.35 : 1, load = (0.75 + thr * 0.25) * (free ? 1.15 : 1);
-      out.gain.setTargetAtTime(on ? (0.09 + r * 0.03) * load * shift : 0, t, shiftT > 0 ? 0.015 : 0.06);
+      out.gain.setTargetAtTime(on ? (0.09 + r * 0.03) * load * shift * (1 + pipe * 0.6) : 0, t, shiftT > 0 ? 0.015 : 0.06);
       turbo.frequency.setTargetAtTime(1500 + r * 2600 * (0.6 + boost * 0.4), t, 0.08);
       turboG.gain.setTargetAtTime(on ? boost * thr * 0.006 * (0.4 + r) : 0, t, 0.1);
     },
