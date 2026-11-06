@@ -408,7 +408,7 @@ export function buildCars() {
       const rim = new T.Mesh(new T.CircleGeometry(R * 0.99, 16), rimM); rim.position.z = s * (tw / 2 + 0.003); if (s < 0) rim.rotation.y = Math.PI; wg.add(rim);
       inner.add(wg); wheels.push(wg);
     }
-    return { g, wheels, R, ref: { sp, body, inner, bodyMesh, rd, glass, trim, gear: {} } };
+    return { g, wheels, R, ref: { sp, body, inner, bodyMesh, rd, glass, trim, ex, gear: {} } };
   }
 
   /* ---------- the build you can see: open hatch + trunk tub + sub wall, roof horns, generator exhaust ---------- */
@@ -481,9 +481,7 @@ export function buildCars() {
     const light = { pos: new T.Vector3(), color: new T.Color(cfg.glow ?? 0xff3fb4), range: 5, intensity: 0.9 };
     const cache = {}; let model = null;
     const gear = { wall: null, roof: false, gen: false, open: 0 }; let wallMat = null;
-    // tailpipe (rear right, under the bumper) + its backfire flame: a hot core, an orange lick and a blue edge
-    const pipe = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 0.2, 8), P.mat(e, { color: 0x9a9aa8, envMap: ENV, envAmt: 0.9, spec: 0.8 }));
-    pipe.rotation.x = Math.PI / 2; tilt.add(pipe);
+    // the backfire flame out of the model's tailpipe: a hot core, an orange lick and a blue edge
     const flame = new T.Group(), fBlue = A.halo(0x3a5cff, 1, 0.45), fOrange = A.halo(0xff5a10, 1, 0.9), fCore = A.halo(0xffd890, 1, 0.9);
     for (const f of [fBlue, fOrange, fCore]) f.renderOrder = 3; // after the shadow + underglow planes, or they paint over it
     flame.add(fBlue, fOrange, fCore); flame.visible = false; tilt.add(flame);
@@ -506,7 +504,8 @@ export function buildCars() {
         model = cache[key] || (cache[key] = buildModel(e, id, paint));
         holder.add(model.g); s.wheels = model.wheels; applyGear();
         const sp = SPECS[id]; glow.scale.set(sp.W + 1.5, 1, sp.L + 1.7); shadow.scale.set(sp.W + 0.5, 1, sp.L + 0.6);
-        const rear = sp.wb / 2 + sp.rearOH; pipe.position.set(sp.W * 0.28, 0.27, rear - 0.04); flame.position.set(sp.W * 0.28, 0.27, rear + 0.16);
+        // the flame sits just past the tailpipe's open end (the pipe's local +y points back)
+        root.updateMatrixWorld(true); flame.position.copy(tilt.worldToLocal(model.ref.ex.localToWorld(new T.Vector3(0, 0.2, 0))));
       },
       setPaint(c) { paint.uniforms.uColor.value.set(c); },
       setGlow(c) {
