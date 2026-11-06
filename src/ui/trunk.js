@@ -70,9 +70,9 @@ export function trunkEditor(host, b, { onChange, onSell }) {
     const S = trunkSize(b);
     if (!S.w) { el.innerHTML = `<div class="te-empty"><b>No trunk build yet.</b><p>Chapa y Bajo (Barrio Color, the pink dot) builds your trunk. Then subs, amps and batteries go in here.</p></div>`; return; }
     // cells as big as the space allows (the bag column needs ~260 px; the meters and the totals ~90 px under the grid)
-    const room = (n, d) => (n > 0 ? n : d), cell = Math.floor(Math.max(30, Math.min(64, (room(host.clientWidth, 720) - 270) / S.w, (room(host.clientHeight, 420) - 130) / S.h)));
+    const room = (n, d) => (n > 0 ? n : d), cell = Math.floor(Math.max(30, Math.min(64, (room(host.clientWidth, 720) - 270) / S.w, (room(host.clientHeight, 420) - 150) / S.h)));
     const pw = power(b), mx = Math.max(pw.subs, pw.amps, pw.elec, 1);
-    const bar = (k, label, v) => `<div class="te-bar ${k} ${pw.limit === k ? 'lim' : ''}"><span><i class="sw"></i>${label}</span><b>${fmtW(v)}</b><i class="track"><u style="width:${Math.round((v / mx) * 100)}%"></u></i></div>`;
+    const bar = (k, label, v) => `<div class="te-bar ${k} ${pw.limit === k ? 'lim' : ''}"><span><i class="sw"></i>${label}</span><i class="track"><u style="width:${Math.round((v / mx) * 100)}%"></u></i><b>${fmtW(v)}</b></div>`;
     el.innerHTML = `
       <div class="te-left" style="width:${S.w * cell}px">
         <div class="te-grid" style="width:${S.w * cell}px;height:${S.h * cell}px;--cell:${cell}px"></div>

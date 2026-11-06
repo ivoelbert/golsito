@@ -292,11 +292,11 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 .te-ghost { position: fixed; z-index: 80; pointer-events: none; opacity: .85; filter: drop-shadow(0 6px 10px #000c); }
 .te-hint { position: absolute; display: none; pointer-events: none; border: 2px dashed var(--lime); background: #8dff9a22; border-radius: 3px; }
 .te-hint.bad { border-color: var(--pink); background: #ff4fa322; }
-.te-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
-.te-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; align-items: center; font-family: var(--f-hud); font-size: 11px; letter-spacing: .03em; }
+.te-bars { display: grid; gap: 6px; width: 100%; } /* stacked, on one scale: easy to compare */
+.te-bar { display: grid; grid-template-columns: 100px minmax(0, 1fr) 54px; gap: 8px; align-items: center; font-family: var(--f-hud); font-size: 12px; letter-spacing: .05em; }
 .te-bar span { color: var(--cc); display: flex; align-items: center; gap: 6px; white-space: nowrap; } .te-bar .sw { width: 10px; height: 10px; border-radius: 2px; background: var(--cc); flex: none; }
-.te-bar span { grid-column: 1 / -1; } .te-bar .track { grid-row: 2; grid-column: 1; height: 9px; background: #1a1028; border-radius: 5px; overflow: hidden; } .te-bar u { display: block; height: 100%; background: var(--cc); }
-.te-bar b { grid-row: 2; grid-column: 2; font-weight: 400; text-align: right; white-space: nowrap; } .te-bar em { font-style: normal; font-size: 10px; color: var(--pink); }
+.te-bar .track { height: 9px; background: #1a1028; border-radius: 5px; overflow: hidden; } .te-bar u { display: block; height: 100%; background: var(--cc); }
+.te-bar b { font-weight: 400; text-align: right; white-space: nowrap; }
 .te-bar.lim .track { box-shadow: 0 0 0 1.5px var(--pink); } .te-bar.lim b { color: var(--pink); }
 .te-out { font-size: 14px; color: var(--muted); } .te-out b { font-family: var(--f-hud); font-weight: 400; color: var(--text); } .te-out em { color: var(--pink); font-style: normal; }
 .te-warn { font-size: 13px; color: var(--amber); }
