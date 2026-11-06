@@ -49,6 +49,9 @@ export class HUD {
     this.minutes = 21 * 60 + 47; this.lastStreet = ''; this.toastT = 0; this.streetT = 0; this.cash = 0; this.promptOn = null;
     this.marks = []; // extra minimap dots: { x, z, color, big } (the crowds left in the mission, the antenna)
   }
+  // the cash shows right away (shops pause the game loop, but you watch it drop as you buy)
+  get cash() { return this._cash; }
+  set cash(v) { this._cash = v; if (this.el) { const s = '$' + String(Math.round(v)).padStart(8, '0'); if (this.el.cash.textContent !== s) this.el.cash.textContent = s; } }
   // "NEXT ▸ 6×9 rear deck · $400 · Woofer King" under the cash (or { html } for the mission / finale lines)
   setGoal(ng) {
     let html;
@@ -103,7 +106,6 @@ export class HUD {
     this.el.bars.forEach((b, i) => { const on = i / 16 < fill; b.className = on ? (i >= 13 ? 'clip' : i >= 10 ? 'hot' : 'on') : ''; });
     this.minutes += dt; const m = Math.floor(this.minutes) % 1440;
     this.el.clock.textContent = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-    this.el.cash.textContent = '$' + String(Math.round(this.cash)).padStart(8, '0');
     const st = this.streetAt(v.x, v.z);
     if (st && st !== this.lastStreet) { this.lastStreet = st; this.el.street.textContent = st; this.el.street.classList.add('on'); this.streetT = 3; }
     if ((this.streetT -= dt) < 0) this.el.street.classList.remove('on');

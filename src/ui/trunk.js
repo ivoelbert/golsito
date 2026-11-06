@@ -30,7 +30,7 @@ export function drawPart(g, id, x, y, w, h, o = {}) {
       const n = Math.floor((vert ? h : w) / 5);
       for (let k = 1; k < n; k++) { g.beginPath(); if (vert) { g.moveTo(x + 2, y + k * 5); g.lineTo(x + w - 2, y + k * 5); } else { g.moveTo(x + k * 5, y + 2); g.lineTo(x + k * 5, y + h - 2); } g.stroke(); }
       g.fillStyle = p.shop === 'pirata' ? '#9bff6a' : '#e8e8f0'; g.font = `${Math.max(7, Math.min(w, h) * 0.32)}px "Russo One", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.save(); g.translate(x + w / 2, y + h / 2); if (vert) g.rotate(-Math.PI / 2); g.fillText(p.short.replace(' amp', '').toUpperCase(), 0, 0); g.restore();
+      if (!o.bare) { g.save(); g.translate(x + w / 2, y + h / 2); if (vert) g.rotate(-Math.PI / 2); g.fillText(p.short.replace(' amp', '').toUpperCase(), 0, 0); g.restore(); } // (the editor's chip says it)
     }
     g.fillStyle = p.shop === 'pirata' ? '#9bff6a' : '#3a8aff'; g.beginPath(); g.arc(x + (vert ? w / 2 : w - 6), y + (vert ? 6 : h / 2), Math.max(1.5, Math.min(w, h) * 0.08), 0, 7); g.fill();
   } else if (p.kind === 'bat' || p.kind === 'lith') {
@@ -56,57 +56,78 @@ export function drawWall(g, b, W, H, o = {}) {
   for (const it of b.grid) { const s = shapeOf(it.id, it.r); drawPart(g, it.id, it.x * cw, it.y * ch, s.w * cw, s.h * ch, o); }
   if (em) { g.strokeStyle = o.glow || '#ff4fa3'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4); }
 }
-const icon = (id, r, cell) => { const s = shapeOf(id, r), c = document.createElement('canvas'); c.width = s.w * cell * 2; c.height = s.h * cell * 2; drawPart(c.getContext('2d'), id, 0, 0, c.width, c.height); return c; };
+const icon = (id, r, cell) => { const s = shapeOf(id, r), c = document.createElement('canvas'); c.width = s.w * cell * 2; c.height = s.h * cell * 2; drawPart(c.getContext('2d'), id, 0, 0, c.width, c.height, { bare: true }); return c; };
 
 /* ---------- the editor ---------- */
+// which of the three numbers a part adds to (the bars below the grid wear the same colors)
+export const catOf = (id) => ({ sub: 'subs', amp: 'amps' }[PARTS[id].kind] || 'elec');
+export const chip = (id, narrow) => { const p = PARTS[id], c = catOf(id), v = fmtW(p.subs || p.amps || p.elec || 0); return `<i class="te-chip ${c}">${narrow ? v : `${{ subs: 'SUB', amps: 'AMP', elec: 'PWR' }[c]} ${v}`}</i>`; }; // narrow: one cell wide, just the number
+
 export function trunkEditor(host, b, { onChange, onSell }) {
   const el = document.createElement('div'); el.className = 'trunk-ed'; host.appendChild(el);
-  let drag = null;
+  let drag = null, pend = null;
   function render() {
     const S = trunkSize(b);
-    if (!S.w) { el.innerHTML = `<div class="te-empty"><b>No trunk build yet.</b><p>Chapa y Bajo (Barrio Color, the pink dot) cuts you a trunk box. Then subs, amps and batteries go in here.</p></div>`; return; }
-    const cell = Math.floor(Math.min(64, 440 / S.w, 300 / S.h)), pw = power(b), mx = Math.max(pw.subs, pw.amps, pw.elec, 1);
-    const bar = (k, label, v) => `<div class="te-bar ${pw.limit === k ? 'lim' : ''}"><span>${label}</span><i><u style="width:${Math.round((v / mx) * 100)}%"></u></i><b>${fmtW(v)}</b></div>`;
+    if (!S.w) { el.innerHTML = `<div class="te-empty"><b>No trunk build yet.</b><p>Chapa y Bajo (Barrio Color, the pink dot) builds your trunk. Then subs, amps and batteries go in here.</p></div>`; return; }
+    // cells as big as the space allows (the bag column needs ~260 px; the meters and the totals ~90 px under the grid)
+    const room = (n, d) => (n > 0 ? n : d), cell = Math.floor(Math.max(30, Math.min(64, (room(host.clientWidth, 720) - 270) / S.w, (room(host.clientHeight, 420) - 130) / S.h)));
+    const pw = power(b), mx = Math.max(pw.subs, pw.amps, pw.elec, 1);
+    const bar = (k, label, v) => `<div class="te-bar ${k} ${pw.limit === k ? 'lim' : ''}"><span><i class="sw"></i>${label}</span><b>${fmtW(v)}</b><i class="track"><u style="width:${Math.round((v / mx) * 100)}%"></u></i></div>`;
     el.innerHTML = `
-      <div class="te-left">
+      <div class="te-left" style="width:${S.w * cell}px">
         <div class="te-grid" style="width:${S.w * cell}px;height:${S.h * cell}px;--cell:${cell}px"></div>
         <div class="te-bars">${bar('subs', 'SUBS', pw.subs)}${bar('amps', 'AMPS', pw.amps)}${bar('elec', 'ELECTRICS', pw.elec)}</div>
         <div class="te-out">Trunk puts out <b>${fmtW(pw.trunk)}</b>${pw.limit ? ` · held back by <em>${{ subs: 'the subs', amps: 'the amps', elec: 'the electrics' }[pw.limit]}</em>` : ''} · trunk open: <b>${fmtW(pw.trunk * 2)}</b></div>
         ${pw.overdraw ? '<div class="te-warn">Your amps want more juice than the electrics give. Expect flickering headlights.</div>' : ''}
       </div>
       <div class="te-right">
-        <div class="te-h">Bag <small>bought, not installed</small></div>
-        <div class="te-bag">${b.bag.length ? '' : '<p class="te-none">Empty. Drag parts here to take them out.</p>'}</div>
-        <div class="te-sell">Drop here to sell · half price</div>
-        <p class="te-help">Drag parts around · <kbd>R</kbd> or right-click while dragging to rotate · click a bag item to auto-place it</p>
+        <div class="te-bagzone">
+          <div class="te-h">Bag <small>bought, not in the trunk (not playing)</small></div>
+          <div class="te-bag">${b.bag.length ? '' : '<p class="te-none">Empty.</p>'}</div>
+          <div class="te-drop">Drop here to take it out of the trunk</div>
+        </div>
+        <p class="te-help">Drag parts around · <kbd>R</kbd> or right-click while dragging to rotate · drag a part out of the trunk into the bag · click a bag item to auto-place it</p>
       </div>`;
     const grid = el.querySelector('.te-grid'), bag = el.querySelector('.te-bag');
     b.grid.forEach((it, i) => {
-      const s = shapeOf(it.id, it.r), d = document.createElement('div'); d.className = 'te-item'; d.title = PARTS[it.id].name + ' · ' + PARTS[it.id].short;
+      const s = shapeOf(it.id, it.r), d = document.createElement('div'); d.className = 'te-item ' + catOf(it.id); d.title = PARTS[it.id].name + ' · ' + PARTS[it.id].short;
       Object.assign(d.style, { left: it.x * cell + 'px', top: it.y * cell + 'px', width: s.w * cell + 'px', height: s.h * cell + 'px' });
-      d.appendChild(icon(it.id, it.r, cell)); grid.appendChild(d);
+      d.appendChild(icon(it.id, it.r, cell)); d.insertAdjacentHTML('beforeend', chip(it.id, s.w === 1)); grid.appendChild(d);
       d.addEventListener('pointerdown', (e) => start(e, { id: it.id, r: it.r, from: 'grid', i }, cell));
     });
     b.bag.forEach((id, i) => {
-      const row = document.createElement('div'); row.className = 'te-bagitem';
-      row.innerHTML = `<span class="te-ic"></span><span class="te-nm">${PARTS[id].short}<small>${PARTS[id].w}×${PARTS[id].h}</small></span><button class="small">Sell ${money(sellPrice(id))}</button>`;
+      const row = document.createElement('div'); row.className = 'te-bagitem'; row.title = 'Drag it into the trunk, or click to drop it in the first free spot';
+      row.innerHTML = `<span class="te-ic"></span><span class="te-nm">${PARTS[id].short} ${chip(id)}<small>${PARTS[id].w}×${PARTS[id].h}</small></span><button class="small">Sell ${money(sellPrice(id))}</button>`;
       row.querySelector('.te-ic').appendChild(icon(id, 0, 14)); bag.appendChild(row);
-      row.querySelector('.te-ic').addEventListener('pointerdown', (e) => start(e, { id, r: 0, from: 'bag', i }, cell));
-      row.querySelector('.te-nm').addEventListener('click', () => { const s = findFree(id); if (s) { b.bag.splice(i, 1); b.grid.push({ id, ...s }); changed(); } else flashMsg('No room for that. Move things around or sell something.'); });
+      // the whole row is the handle: drag it into the trunk, or just click it to auto-place
+      row.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('button')) return; e.preventDefault();
+        pend = { x: e.clientX, y: e.clientY, id, i, cell }; addEventListener('pointermove', pendMove); addEventListener('pointerup', pendUp);
+      });
       row.querySelector('button').addEventListener('click', () => { onSell(sellPrice(id), id); b.bag.splice(i, 1); changed(); });
     });
   }
+  function pendMove(e) {
+    if (!pend || Math.hypot(e.clientX - pend.x, e.clientY - pend.y) < 5) return;
+    const p = pend; pendDone(); start(e, { id: p.id, r: 0, from: 'bag', i: p.i }, p.cell, true);
+  }
+  function pendUp() {
+    if (!pend) return; const { id, i } = pend; pendDone();
+    const s = findFree(id); if (s) { b.bag.splice(i, 1); b.grid.push({ id, ...s }); changed(); } else flashMsg('No room for that. Move things around or sell something.');
+  }
+  function pendDone() { pend = null; removeEventListener('pointermove', pendMove); removeEventListener('pointerup', pendUp); }
   const findFree = (id) => { const S = trunkSize(b); for (const r of PARTS[id].w === PARTS[id].h ? [0] : [0, 1]) for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) if (fits(b, id, x, y, r)) return { x, y, r }; return null; };
   const changed = () => { render(); onChange(); };
   function flashMsg(t) { const m = document.createElement('div'); m.className = 'te-flash'; m.textContent = t; el.appendChild(m); setTimeout(() => m.remove(), 1800); }
 
-  function start(e, d, cell) {
-    if (e.button !== 0) return; e.preventDefault();
+  function start(e, d, cell, already) {
+    if (!already && e.button !== 0) return; e.preventDefault();
     const ghost = document.createElement('div'); ghost.className = 'te-ghost'; document.body.appendChild(ghost);
     const hint = document.createElement('div'); hint.className = 'te-hint'; el.querySelector('.te-grid').appendChild(hint);
     drag = { ...d, ghost, hint, cell, x: e.clientX, y: e.clientY };
     const drawGhost = () => { const s = shapeOf(drag.id, drag.r); ghost.innerHTML = ''; ghost.appendChild(icon(drag.id, drag.r, cell)); Object.assign(ghost.style, { width: s.w * cell + 'px', height: s.h * cell + 'px' }); };
     drag.drawGhost = drawGhost; drawGhost(); move(e);
+    if (d.from === 'grid') el.querySelector('.te-bagzone').classList.add('armed'); // it can go out to the bag
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('keydown', key); addEventListener('contextmenu', ctx);
   }
   function target() {
@@ -121,7 +142,7 @@ export function trunkEditor(host, b, { onChange, onSell }) {
     const t = target();
     Object.assign(drag.hint.style, { display: t.over ? 'block' : 'none', left: t.x * drag.cell + 'px', top: t.y * drag.cell + 'px', width: t.s.w * drag.cell + 'px', height: t.s.h * drag.cell + 'px' });
     drag.hint.classList.toggle('bad', !t.ok);
-    const sz = el.querySelector('.te-sell').getBoundingClientRect(); el.querySelector('.te-sell').classList.toggle('hot', drag.x > sz.left && drag.x < sz.right && drag.y > sz.top && drag.y < sz.bottom);
+    if (drag.from === 'grid') el.querySelector('.te-bagzone').classList.toggle('hot', !t.over);
   }
   function rotate() { if (!drag || PARTS[drag.id].w === PARTS[drag.id].h) return; drag.r = drag.r ? 0 : 1; drag.drawGhost(); move({ clientX: drag.x, clientY: drag.y }); }
   function key(e) { if (e.code === 'KeyR') { e.preventDefault(); rotate(); } if (e.code === 'Escape') { e.stopPropagation(); finish(false); } }
@@ -133,16 +154,14 @@ export function trunkEditor(host, b, { onChange, onSell }) {
     d.ghost.remove(); d.hint.remove();
     if (!apply) return render();
     const t = (drag = d, target()); drag = null;
-    const sz = el.querySelector('.te-sell').getBoundingClientRect(), onSellZone = d.x > sz.left && d.x < sz.right && d.y > sz.top && d.y < sz.bottom;
-    if (onSellZone) { onSell(sellPrice(d.id), d.id); if (d.from === 'grid') b.grid.splice(d.i, 1); else b.bag.splice(d.i, 1); return changed(); }
     if (t.ok) {
       if (d.from === 'grid') Object.assign(b.grid[d.i], { x: t.x, y: t.y, r: d.r }); else { b.bag.splice(d.i, 1); b.grid.push({ id: d.id, x: t.x, y: t.y, r: d.r }); }
       return changed();
     }
-    if (!t.over && d.from === 'grid') { b.grid.splice(d.i, 1); b.bag.push(d.id); return changed(); } // dropped outside: take it out
+    if (!t.over && d.from === 'grid') { b.grid.splice(d.i, 1); b.bag.push(d.id); return changed(); } // dropped outside the grid (the bag lights up): take it out
     if (t.over) flashMsg('Doesn\'t fit there.');
     render();
   }
   render();
-  return { el, refresh: render, destroy() { finish(false); el.remove(); } };
+  return { el, refresh: render, destroy() { pendDone(); finish(false); el.remove(); } };
 }
