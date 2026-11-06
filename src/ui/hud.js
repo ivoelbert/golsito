@@ -59,8 +59,7 @@ export class HUD {
     else if (!ng) html = 'Loudest car in the city ✓';
     else if (ng.fix) html = 'NEXT ▸ <b>fit it all in the trunk</b> · 2× 21" + 2× 40 kW (Esc → Trunk layout)';
     else {
-      const can = this.cash >= ng.p.price;
-      html = `NEXT ▸ <b>${ng.again ? 'a 2nd ' : ''}${ng.p.short}</b> · ${money(ng.p.price)} · <span style="color:${ng.shop.color}">${ng.shop.name}</span>${can ? ' <b style="color:var(--lime)">✓ you can afford it</b>' : ''}`;
+      html = `NEXT ▸ <b>${ng.again ? 'a 2nd ' : ''}${ng.p.short}</b> · ${money(ng.p.price)} · <span style="color:${ng.shop.color}">${ng.shop.name}</span>`; // the only color: the shop's (its dot on the map)
     }
     if (html !== this.goalHTML) { this.goalHTML = html; this.el.goal.innerHTML = html; }
   }

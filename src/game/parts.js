@@ -6,7 +6,7 @@
 import { fmtW } from './loud.js';
 
 export const SHOPS = {
-  woofer: { name: 'Woofer King', tag: 'Car audio · since 1998', color: '#2de2e6', hex: 0x2de2e6,
+  woofer: { name: 'Woofer King', tag: 'Car audio · since 1998', color: '#ff6a2a', hex: 0xff6a2a, // orange-red: cyan is the UI's own accent, so a cyan shop didn't read as a hint
     hello: 'Head units, speakers, subs, amps. If it goes boom, we sell it.' },
   chapa: { name: 'Chapa y Bajo', tag: 'Trunk builds · exhausts', color: '#ff4fa3', hex: 0xff4fa3,
     hello: 'We cut, we weld, we carpet. Your back seat was holding you back anyway.' },

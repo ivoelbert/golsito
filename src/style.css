@@ -320,7 +320,8 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 /* ---------- HUD: next goal, shop prompt ---------- */
 #hud .goal { margin-top: .8vh; font-family: var(--f-body); font-weight: 600; font-size: 1.8vh; color: #e8dcff; letter-spacing: .02em; margin-left: auto; line-height: 1.25;
   white-space: nowrap; max-width: calc(100vw - 32vh); overflow: hidden; text-overflow: ellipsis; } /* one line (clear of the minimap) */
-#hud .goal b { font-family: var(--f-hud); font-weight: 400; color: var(--cyan); }
+#hud .goal b { font-family: var(--f-hud); font-weight: 400; color: #fff; }
+#hud .goal span { font-family: var(--f-hud); font-weight: 400; }
 #hud .prompt { position: absolute; left: 50%; top: 30vh; transform: translateX(-50%); display: none; padding: 1vh 2vh; border-radius: 6px; background: rgba(8, 4, 16, .78);
   font-size: 2.6vh; letter-spacing: .04em; white-space: nowrap; box-shadow: 0 0 0 2px var(--shop, var(--cyan)); }
 #hud .prompt.on { display: block; animation: tagpulse .6s ease-in-out infinite alternate; }

@@ -107,7 +107,7 @@ You start with $0 and the stock CD-2000 (200 W maxed out). The hint under your c
 
 | Shop | Where | Sells |
 |---|---|---|
-| **Woofer King** (cyan) | Av. Independencia, by the plaza | head units, door speakers, 6×9s, bass tube, subs, amps |
+| **Woofer King** (orange) | Av. Independencia, by the plaza | head units, door speakers, 6×9s, bass tube, subs, amps |
 | **Chapa y Bajo** (pink) | Calle Marea, Barrio Color | the trunk build (the 8×5 grid; one size, the big one) and the Escape Directo straight pipe (optional, $1,200: cortes tips +50%, louder bangs, bigger flames, a fat chrome tip) |
 | **Baterías El Rayo** (yellow) | Av. del Puerto | batteries, capacitor, high-output alternator |
 | **Sonido Pirata** (green) | Calle Grúa, behind the containers | the absurd stuff: roof PA horns, a diesel generator, 40 kW amps, 21" subs, the DSP-666 head unit |
