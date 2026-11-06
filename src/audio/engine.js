@@ -41,7 +41,7 @@ export function makeEngine(ctx, noiseBuf, dest) {
   // bangs go through their own gritty clipper
   const bangBus = gain(1), bangSh = ctx.createWaveShaper(), bc = new Float32Array(512);
   for (let i = 0; i < 512; i++) { const x = (i / 511) * 2 - 1; bc[i] = Math.tanh(3 * x) / Math.tanh(3); }
-  const bangOut = gain(0.6); bangSh.curve = bc; bangBus.connect(bangSh); bangSh.connect(bangOut); bangOut.connect(dest);
+  const bangOut = gain(1.25); bangSh.curve = bc; bangBus.connect(bangSh); bangSh.connect(bangOut); bangOut.connect(dest);
 
   // turbo whistle (sine, quiet) — rides on top, outside the exhaust filters
   const turbo = ctx.createOscillator(), turboG = gain(0); turbo.type = 'sine'; turbo.frequency.value = 1800; turbo.connect(turboG); turboG.connect(dest);
@@ -65,12 +65,16 @@ export function makeEngine(ctx, noiseBuf, dest) {
   function bang(k) {
     const t = ctx.currentTime + 0.015 + Math.random() * 0.03, v = 0.45 + k * 0.55;
     const o = ctx.createOscillator(), og = gain(0); o.type = 'sine';
-    o.frequency.setValueAtTime(95 + Math.random() * 25, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.16);
-    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.006); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-    o.connect(og); og.connect(bangBus); o.start(t); o.stop(t + 0.32);
+    o.frequency.setValueAtTime(110 + Math.random() * 30, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.65 * v, t + 0.006); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    o.connect(og); og.connect(bangBus); o.start(t); o.stop(t + 0.42);
+    // the body: a chesty band of noise around 230 Hz, so the boom still lands on laptop / phone speakers
+    const b = noise(), bb = filt('bandpass', 230, 1.1), bg = gain(0);
+    bg.gain.setValueAtTime(0.0001, t); bg.gain.exponentialRampToValueAtTime(0.9 * v, t + 0.005); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    b.connect(bb); bb.connect(bg); bg.connect(bangBus); b.start(t, Math.random()); b.stop(t + 0.28);
     const n = noise(), f = filt('lowpass', 3400, 0.8), ng = gain(0);
     f.frequency.setValueAtTime(3400, t); f.frequency.exponentialRampToValueAtTime(420, t + 0.13);
-    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.38 * v, t + 0.003); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.45 * v, t + 0.003); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
     n.connect(f); f.connect(ng); ng.connect(bangBus); n.start(t, Math.random()); n.stop(t + 0.2);
     let u = t + 0.08; for (let i = Math.floor(Math.random() * (1 + k * 3)); i > 0; i--) { u += 0.05 + Math.random() * 0.1; crack(u, 0.08 + Math.random() * 0.1 * k); }
   }
@@ -101,7 +105,7 @@ export function makeEngine(ctx, noiseBuf, dest) {
       limP.gain.setTargetAtTime(cut ? (rpm / 30) * 0.05 : 0, t, 0.008);
       if (cut) {
         if (nextCut < t) nextCut = t0 + (Math.ceil((t - t0) * CUT_HZ - 0.5) + 0.5) / CUT_HZ;
-        for (; nextCut < t + 0.15; nextCut += 1 / CUT_HZ) if (Math.random() < 0.35) crack(nextCut + 0.004, 0.07 + Math.random() * 0.09, 1400);
+        for (; nextCut < t + 0.15; nextCut += 1 / CUT_HZ) if (Math.random() < 0.35) crack(nextCut + 0.004, 0.05 + Math.random() * 0.06, 1400);
       }
       lastOn = on;
       const r = Math.max(0, Math.min(1, (rpm - 900) / 5500)), idle = 1 - Math.min(1, (rpm - 900) / 700);
