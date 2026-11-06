@@ -131,7 +131,7 @@ You start with $0 and the stock CD-2000 (200 W maxed out). The hint under your c
 
 **The trunk** is a grid (Diablo-style). Subs, amps and batteries each take a shape (12" = 2×2, 15" = 3×3, 18"/21" = 4×4, amps are bars, batteries 1×2 or 2×2) and can be rotated. The trunk only puts out the *weakest* of three numbers: what the **subs** can take, what the **amps** can push, and what the **electrics** can feed (1 kW stock alternator + batteries, the HO alternator, or the generator). The editor color-codes it: every part wears a chip saying which number it adds to (cyan SUB, amber AMP, violet PWR), the three meters below the grid use the same colors, and the one holding you back is outlined pink. Space is tight, so moving up means selling old parts back for half: drag a part out of the trunk into the bag (it lights up as you drag), then sell it from there. Drag a bag item in from anywhere on its row, or click it to drop it in the first free spot. Buying a part auto-places it, re-packing the trunk if that's what it takes. Rearrange it in any shop ("Your trunk" tab) or from the pause menu.
 
-In a shop, the shelf is grouped (upgrades, then subwoofers, amplifiers, batteries & caps), the part the NEXT line recommends has a yellow ring, and the HUD's cash and NEXT line stay visible beside the shop window and update as you buy.
+In a shop, the shelf is grouped (upgrades, then subwoofers, amplifiers, batteries & caps), the part the NEXT line recommends has a yellow ring, and the HUD's clock, cash and NEXT line stay visible above the shop window and update as you buy.
 
 **Open the trunk** (T, parked) and the trunk's output doubles. The hatch lifts and you see your actual wall of subs, drawn from the grid layout.
 

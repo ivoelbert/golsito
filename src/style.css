@@ -236,7 +236,7 @@ kbd { font-family: var(--f-hud); font-size: 12px; background: #2a1c44; border: 1
 /* in a shop the HUD's clock / cash / NEXT line stay on top (the rest of the HUD hides), and the shop makes room for them */
 body.shopping #hud { z-index: 5; }
 body.shopping #hud > :not(.tr) { visibility: hidden; }
-.shopscreen { padding-right: var(--hud-side, 16px); padding-top: var(--hud-top, 16px); }
+.shopscreen { padding-top: var(--hud-top, 16px); }
 .shop { position: relative; width: min(1040px, 100%); height: min(860px, calc(100vh - var(--hud-top, 16px) - 16px)); display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; overflow: hidden;
   background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 20px 22px; box-shadow: 0 0 0 1px var(--shop), 0 30px 90px -20px var(--shop); }
 .shop header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
@@ -318,7 +318,8 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 @media (max-width: 900px) { .trunk-ed { grid-template-columns: minmax(0, 1fr); } .sh-name { font-size: 40px; } }
 
 /* ---------- HUD: next goal, shop prompt ---------- */
-#hud .goal { margin-top: .8vh; font-family: var(--f-body); font-weight: 600; font-size: 1.8vh; color: #e8dcff; letter-spacing: .02em; max-width: 46vh; margin-left: auto; line-height: 1.25; }
+#hud .goal { margin-top: .8vh; font-family: var(--f-body); font-weight: 600; font-size: 1.8vh; color: #e8dcff; letter-spacing: .02em; margin-left: auto; line-height: 1.25;
+  white-space: nowrap; max-width: calc(100vw - 32vh); overflow: hidden; text-overflow: ellipsis; } /* one line (clear of the minimap) */
 #hud .goal b { font-family: var(--f-hud); font-weight: 400; color: var(--cyan); }
 #hud .prompt { position: absolute; left: 50%; top: 30vh; transform: translateX(-50%); display: none; padding: 1vh 2vh; border-radius: 6px; background: rgba(8, 4, 16, .78);
   font-size: 2.6vh; letter-spacing: .04em; white-space: nowrap; box-shadow: 0 0 0 2px var(--shop, var(--cyan)); }

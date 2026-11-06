@@ -24,12 +24,8 @@ export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onCl
       <div class="sh-toast"></div>
     </div>`;
   document.getElementById('ui').appendChild(el); document.body.classList.add('shopping'); // the HUD's cash + NEXT line stay visible on top
-  // make room for that HUD block: beside it when the screen is wide enough, under it otherwise
-  const roomForHud = () => {
-    const r = document.querySelector('#hud .tr')?.getBoundingClientRect(); if (!r) return;
-    const side = innerWidth - r.left + 12, beside = innerWidth - side - 16 >= 660;
-    el.classList.toggle('under-hud', !beside); el.style.setProperty('--hud-side', beside ? side + 'px' : '16px'); el.style.setProperty('--hud-top', beside ? '16px' : r.bottom + 10 + 'px');
-  };
+  // make room for that HUD block: the shop sits right under it
+  const roomForHud = () => { const r = document.querySelector('#hud .tr')?.getBoundingClientRect(); if (r) el.style.setProperty('--hud-top', Math.round(r.bottom + 10) + 'px'); };
   roomForHud(); addEventListener('resize', roomForHud);
   const q = (s) => el.querySelector(s), body = q('.sh-body');
   let editor = null, toastT = null;
