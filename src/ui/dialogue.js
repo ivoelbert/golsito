@@ -44,45 +44,77 @@ function coach(g, s) {
   return out.join(' + ');
 }
 
-// tags over the nearest crowds: what they need, and whether you're loud enough from where you are
+/* Crowds on screen, two ways:
+   - a small floating marker over each nearby group (name + what they need / the cortes count / ✓), kept fully on screen
+   - the group you're parked at (in earshot) moves into one card at the top center: status, the bar, what they say
+     (the Dialogue subtitles live inside it) and the yellow hint. A little ▼ over their heads shows who it is. */
+const STATE_COLOR = { no: '#ff4fa3', ok: '#8dff9a', dance: '#8dff9a', tip: '#ffd23f' };
 export class CrowdTags {
-  constructor(root, hype = 6, isFan = () => false) {
-    this.root = root; this.hype = hype; this.isFan = isFan; this.tags = []; this.v = new THREE.Vector3();
+  constructor(root, hype = 6, isFan = () => false, dialogue = null) {
+    this.root = root; this.hype = hype; this.isFan = isFan; this.marks = []; this.v = new THREE.Vector3();
     for (let i = 0; i < 4; i++) {
-      const el = document.createElement('div'); el.className = 'ctag'; el.style.display = 'none'; el.innerHTML = '<b></b><span></span><i></i><em></em><u></u>';
-      root.appendChild(el); this.tags.push(el);
+      const el = document.createElement('div'); el.className = 'cmark'; el.style.display = 'none'; el.innerHTML = '<b></b><span></span>';
+      root.appendChild(el); this.marks.push(el);
     }
+    const c = this.card = document.createElement('div'); c.className = 'ccard';
+    c.innerHTML = '<div class="cc-top"><b class="cc-pill"></b><span class="cc-name"></span><i class="cc-you"></i></div><u class="cc-bar"></u><em class="cc-hint"></em>';
+    root.appendChild(c);
+    this.q = { pill: c.querySelector('.cc-pill'), name: c.querySelector('.cc-name'), you: c.querySelector('.cc-you'), bar: c.querySelector('.cc-bar'), hint: c.querySelector('.cc-hint') };
+    if (dialogue) c.insertBefore(dialogue.el, this.q.hint); // the subtitles are part of the card
+  }
+  // everything a group's tag says right now
+  describe(g, t, reach) {
+    if (g.tag) { const o = g.tag; return { cls: o.cls || 'no', b: o.b, name: o.span, you: o.i || '', hint: o.em || '', p: o.p ?? null, short: o.b }; } // the FM crew (game/finale.js)
+    const paid = t < g.paidUntil, ok = g.heard >= g.need, fan = this.isFan(g.id);
+    const filling = g.state === 'dance' && !g.done, daring = !filling && paid && g.dare; // after the payout they dare you to do cortes
+    const cls = filling ? 'dance' : daring ? 'tip' : g.state === 'dance' ? 'dance' : ok ? 'ok' : 'no';
+    return {
+      cls: cls + (paid && !daring ? ' paid' : ''),
+      b: daring ? `tirá cortes! · ${g.cortes}/${CORTES}` : filling || (paid && g.state === 'dance') ? 'dancing!' : paid ? 'paid ✓' : `needs ${fmtW(g.need)}`,
+      name: daring ? `${g.K.name} · ${money(niceMoney(g.reward * CORTES_TIP))} tip` : paid ? (g.state === 'dance' ? `${g.K.name} · paid ✓` : g.K.name) : fan ? `${g.K.name} · fans · ${money(niceMoney(g.reward * REVISIT))}` : `${g.K.name} · ${money(g.reward)}`,
+      you: !g.inRange ? 'come closer' : daring ? '' : g.heard > 0 ? `you: ${fmtW(g.heard)}` : '',
+      hint: daring ? (g.inRange ? 'stop + hold Space + tap W' : '') : g.inRange && !ok && reach && !paid ? coach(g, reach) : '',
+      p: filling ? g.hype / this.hype : daring ? g.cortes / CORTES : null, // how long until they pay (green), then the cortes they want (gold)
+      short: daring ? `cortes ${g.cortes}/${CORTES}` : paid ? '✓' : fmtW(g.need),
+    };
   }
   update(groups, camera, t, reach) {
     const near = groups.filter((g) => g.dist < 60).sort((a, b) => a.dist - b.dist).slice(0, 4);
-    this.tags.forEach((el, i) => {
+    const active = near.find((g) => g.inRange) || null, c = this.card, q = this.q;
+    c.classList.toggle('active', !!active);
+    if (active) {
+      const d = this.describe(active, t, reach), set = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
+      c.dataset.cls = d.cls; c.style.setProperty('--c', STATE_COLOR[d.cls.split(' ')[0]] || '#ff4fa3'); c.style.setProperty('--g', active.K?.color || '#ff4fa3');
+      set(q.pill, d.b); set(q.name, d.name); set(q.you, d.you); set(q.hint, d.hint);
+      q.bar.style.display = d.p != null ? 'block' : 'none'; if (d.p != null) q.bar.style.setProperty('--p', Math.round(Math.min(1, d.p) * 100) + '%');
+      const r = q.pill.getBoundingClientRect(); active.tagX = r.left + r.width / 2 + 'px'; active.tagY = r.top + 'px'; // "+$" pops out of the card
+    }
+    const cr = c.offsetParent ? c.getBoundingClientRect() : null; // (hidden: no card to dodge)
+    this.marks.forEach((el, i) => {
       const g = near[i]; if (!g) { el.style.display = 'none'; return; }
       this.v.set(g.x, g.y + 2.7, g.z).project(camera);
-      if (this.v.z > 1 || Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1) { el.style.display = 'none'; return; }
-      el.style.display = 'grid';
-      const m = innerHeight * 0.09; // keep the whole pill on screen
-      el.style.left = Math.max(m, Math.min(innerWidth - m, ((this.v.x + 1) / 2) * innerWidth)) + 'px';
-      el.style.top = Math.max(m * 0.7, ((1 - this.v.y) / 2) * innerHeight) + 'px';
-      if (g.tag) { // the FM crew (game/finale.js) writes its own tag
-        const o = g.tag, bar = el.querySelector('u'); el.className = 'ctag ' + (o.cls || 'no');
-        el.querySelector('b').textContent = o.b; el.querySelector('span').textContent = o.span; el.querySelector('i').textContent = o.i || ''; el.querySelector('em').textContent = o.em || '';
-        bar.style.display = o.p != null ? 'block' : 'none'; if (o.p != null) bar.style.setProperty('--p', Math.round(o.p * 100) + '%');
-        g.tagX = el.style.left; g.tagY = el.style.top; return;
-      }
-      const paid = t < g.paidUntil, ok = g.heard >= g.need, fan = this.isFan(g.id);
-      const filling = g.state === 'dance' && !g.done, daring = !filling && paid && g.dare; // after the payout: they dare you to do cortes for a tip
-      el.className = 'ctag ' + (filling ? 'dance' : daring ? 'tip' : g.state === 'dance' ? 'dance' : ok ? 'ok' : 'no') + (paid && !daring ? ' paid' : '');
-      el.querySelector('b').textContent = daring ? `tirá cortes! · ${g.cortes}/${CORTES}` : `needs ${fmtW(g.need)}`;
-      el.querySelector('span').textContent = daring ? `${g.K.name} · ${money(niceMoney(g.reward * CORTES_TIP))} tip`
-        : paid ? `${g.K.name} · paid ✓` : fan ? `${g.K.name} · fans · ${money(niceMoney(g.reward * REVISIT))}` : `${g.K.name} · ${money(g.reward)}`;
-      el.querySelector('i').textContent = !g.inRange ? 'come closer' : daring ? '' : g.heard > 0 ? `you: ${fmtW(g.heard)}` : '';
-      el.querySelector('em').textContent = daring ? (g.inRange ? 'stop + hold Space + tap W' : '') : g.inRange && !ok && reach && !paid ? coach(g, reach) : '';
-      // the bar: how long until they pay (green), then the cortes they want (gold)
-      const bar = el.querySelector('u'), p = filling ? g.hype / this.hype : daring ? g.cortes / CORTES : null;
-      bar.style.display = p != null ? 'block' : 'none'; if (p != null) bar.style.setProperty('--p', Math.round(p * 100) + '%');
-      g.tagX = el.style.left; g.tagY = el.style.top;
+      if (this.v.z > 1 || Math.abs(this.v.x) > 1.05 || Math.abs(this.v.y) > 1.05) { el.style.display = 'none'; return; }
+      el.style.display = 'block';
+      const here = g === active, d = here ? null : this.describe(g, t, reach), cls = 'cmark ' + (here ? 'here' : d.cls);
+      if (el.className !== cls) el.className = cls;
+      const name = here ? '▼' : g.K?.name || g.tag?.span || '', val = here ? '' : d.short;
+      if (el.firstChild.textContent !== name) el.firstChild.textContent = name;
+      if (el.lastChild.textContent !== val) el.lastChild.textContent = val;
+      if (!here) el.style.setProperty('--c', STATE_COLOR[d.cls.split(' ')[0]] || '#ff4fa3');
+      el.style.setProperty('--g', g.K?.color || '#ff4fa3');
+      // anchored at its bottom center over their heads, clamped so the whole marker stays on screen (and above the stereo)
+      const w = el.offsetWidth, h = el.offsetHeight, pad = 8;
+      const x = Math.max(w / 2 + pad, Math.min(innerWidth - w / 2 - pad, ((this.v.x + 1) / 2) * innerWidth));
+      const y = Math.max(h + pad, Math.min(innerHeight * 0.78, ((1 - this.v.y) / 2) * innerHeight));
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      // a marker under the card would fight with it: hide it (the card says more anyway)
+      const under = cr && x + w / 2 > cr.left && x - w / 2 < cr.right && y > cr.top && y - h < cr.bottom;
+      el.style.visibility = under ? 'hidden' : 'visible';
+      if (!here) { g.tagX = el.style.left; g.tagY = (y - h) + 'px'; }
     });
   }
+  // not driving (paused, a cutscene...): no markers, no group in the card (lines still show)
+  idle() { this.card.classList.remove('active'); this.marks.forEach((el) => (el.style.display = 'none')); }
   // "+$40" floating up from a group's tag
   money(g, amount, kind) {
     const el = document.createElement('div'); el.className = 'money' + (kind === 'tip' ? ' tip' : ''); el.textContent = '+' + money(amount) + (kind === 'tip' ? ' tip' : '');

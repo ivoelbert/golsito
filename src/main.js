@@ -106,7 +106,7 @@ async function boot() {
     setTrunk(!trunk.open); if (trunk.open) hud.toast(`Trunk open · trunk power ×2`, 1.6);
   }
 
-  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'), 6, (id) => fans.has(id));
+  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'), 6, (id) => fans.has(id), dialogue);
   const params0 = new URLSearchParams(location.search);
   if (import.meta.env.DEV && DIFFICULTY[params0.get('diff')]) diff = params0.get('diff'); // ?diff=easy|normal|hard (dev)
   const crowds = buildCrowds(city.scene, city.env, city.col, {
@@ -356,7 +356,7 @@ async function boot() {
         if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
       }
     }
-    if (!driving) { resetT = -1; if (flameK) { flameK = 0; player.flame(0); } }
+    if (!driving) { resetT = -1; tags.idle(); if (flameK) { flameK = 0; player.flame(0); } }
     hud.setHold(driving && resetT >= 0 ? resetT / RESET_HOLD : null, driving && stuck.on);
     if (state !== 'drive' || !modal) t += dt;
     if (state === 'garage') {

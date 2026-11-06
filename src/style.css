@@ -183,28 +183,40 @@ kbd { font-family: var(--f-hud); font-size: 12px; background: #2a1c44; border: 1
 .stereo .keys .wide.on { color: #1a0010; background: linear-gradient(#ff8ac0, #ff4fa3); text-shadow: none; }
 
 /* subtitles (PS2 style) */
-#hud .subs { position: absolute; left: 50%; top: 19vh; transform: translateX(-50%); max-width: min(70vw, 900px); text-align: center; opacity: 0; transition: opacity .2s;
-  background: rgba(8, 4, 16, .62); border-radius: 6px; padding: 1vh 1.8vh; text-shadow: 0 2px 0 #000; }
-#hud .subs.on { opacity: 1; }
-#hud .subs .who { display: block; font-size: 1.7vh; letter-spacing: .12em; text-transform: uppercase; margin-bottom: .4vh; }
-#hud .subs .line { font-family: var(--f-body); font-weight: 600; font-size: 2.7vh; color: #fff; }
-/* crowd tags */
-#hud .ctag { position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: .2vh; white-space: nowrap; pointer-events: none; }
-#hud .ctag b { font-weight: 400; font-size: 2.1vh; padding: .3vh 1vh; border-radius: 99px; background: rgba(8, 4, 16, .7); border: 2px solid #ff4fa3; color: #ffd0e4; }
-#hud .ctag span { font-family: var(--f-body); font-weight: 600; font-size: 1.75vh; color: #e8dcff; }
-#hud .ctag i { font-style: normal; font-family: var(--f-body); font-weight: 700; font-size: 1.9vh; color: #ff8ab8; text-shadow: 0 1px 0 #000; }
-#hud .ctag i:empty { display: none; }
-#hud .ctag u { display: none; width: 11vh; height: .8vh; margin-top: .3vh; border-radius: 99px; box-shadow: 0 0 0 .2vh #000a;
-  background: linear-gradient(90deg, #8dff9a var(--p, 0%), #ffffff26 var(--p, 0%)); }
-#hud .ctag.ok b { border-color: #8dff9a; color: #c8ffd0; }
-#hud .ctag.ok i, #hud .ctag.dance i { color: #9dffaa; }
-#hud .ctag.dance b { border-color: #8dff9a; background: #1f5a2a; color: #fff; animation: tagpulse .45s ease-in-out infinite alternate; }
-#hud .ctag.paid { opacity: .75; }
-#hud .ctag em { font-style: normal; font-family: var(--f-body); font-weight: 700; font-size: 1.75vh; color: #ffd23f; text-shadow: 0 1px 0 #000, 0 0 .6vh #000; }
-#hud .ctag em:empty { display: none; }
-#hud .ctag.tip b { border-color: #ffd23f; background: #5a4410; color: #fff3c4; animation: tagpulse .45s ease-in-out infinite alternate; }
-#hud .ctag.tip i { color: #ffe27a; }
-#hud .ctag.tip u { background: linear-gradient(90deg, #ffd23f var(--p, 0%), #ffffff26 var(--p, 0%)); }
+/* the crowd card (top center): the group you're parked at + what they say (the subtitles live inside it) */
+#hud .ccard { position: absolute; left: 50%; top: 10vh; transform: translateX(-50%); width: min(68vh, 92vw); display: none; gap: .7vh; justify-items: center; text-align: center;
+  padding: 1.1vh 1.8vh 1.2vh; border-radius: 8px; background: rgba(8, 4, 16, .74); box-shadow: 0 0 0 2px var(--c, #ff4fa3), 0 .8vh 2.4vh #0009; text-shadow: 0 2px 0 #000; }
+#hud .ccard.active, #hud .ccard:has(.subs.on) { display: grid; }
+#hud:has(.fbar.on) .ccard { top: 20vh; }                  /* the finale's big bar sits up there */
+#hud:has(.ccard.active) .street { opacity: 0; }           /* parked at a crowd: the street name would sit on the card */
+#hud .ccard:not(.active) { box-shadow: 0 0 0 2px #ffffff22, 0 .8vh 2.4vh #0009; }
+#hud .ccard:not(.active) > :not(.subs) { display: none !important; }
+#hud .ccard[data-cls~="paid"] { --c: #8a7aa8; }
+#hud .cc-top { display: flex; align-items: center; justify-content: center; gap: 1.2vh; flex-wrap: wrap; }
+#hud .cc-pill { font-weight: 400; font-size: 2.2vh; padding: .3vh 1.1vh; border-radius: 99px; background: #0008; border: 2px solid var(--c); color: #fff; white-space: nowrap; }
+#hud .ccard[data-cls^="dance"] .cc-pill { background: #1f5a2a; }
+#hud .ccard[data-cls^="tip"] .cc-pill { background: #5a4410; color: #fff3c4; }
+#hud .cc-name { font-family: var(--f-body); font-weight: 700; font-size: 1.9vh; color: var(--g); white-space: nowrap; }
+#hud .cc-you { font-style: normal; font-family: var(--f-body); font-weight: 700; font-size: 1.9vh; color: var(--c); white-space: nowrap; }
+#hud .cc-you:empty, #hud .cc-hint:empty { display: none; }
+#hud .cc-bar { display: none; width: 100%; height: .9vh; border-radius: 99px; box-shadow: 0 0 0 .2vh #000a; background: linear-gradient(90deg, var(--c) var(--p, 0%), #ffffff26 var(--p, 0%)); }
+#hud .cc-hint { font-style: normal; font-family: var(--f-body); font-weight: 700; font-size: 1.9vh; color: #ffd23f; }
+#hud .subs { display: none; width: 100%; }
+#hud .subs.on { display: block; }
+#hud .ccard.active .subs.on { border-top: 1px solid #ffffff1c; padding-top: .7vh; }
+#hud .subs .who { display: block; font-size: 1.6vh; letter-spacing: .12em; text-transform: uppercase; margin-bottom: .3vh; }
+#hud .subs .line { font-family: var(--f-body); font-weight: 600; font-size: 2.6vh; color: #fff; }
+/* small floating markers over the other crowds around (and a ▼ over the one in the card) */
+#hud .cmark { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none; padding: .25vh .9vh; border-radius: 99px;
+  background: rgba(8, 4, 16, .72); border: 2px solid var(--c, #ff4fa3); font-family: var(--f-body); font-weight: 700; font-size: 1.6vh; color: #fff; text-shadow: 0 1px 0 #000; }
+#hud .cmark b { font-weight: 700; color: var(--g); margin-right: .6vh; }
+#hud .cmark span { color: var(--c); }
+#hud .cmark.paid { opacity: .7; --c: #b8a8d8; }
+#hud .cmark.tip { animation: markpulse .45s ease-in-out infinite alternate; }
+#hud .cmark.here { background: none; border: 0; padding: 0; font-size: 2.6vh; animation: markbob .5s ease-in-out infinite alternate; }
+#hud .cmark.here b { margin: 0; text-shadow: 0 0 1vh var(--g), 0 2px 0 #000; }
+@keyframes markpulse { to { box-shadow: 0 0 1.4vh var(--c); } }
+@keyframes markbob { to { margin-top: -.8vh; } }
 @keyframes tagpulse { to { transform: scale(1.12); } }
 /* money */
 #hud .money { position: absolute; transform: translate(-50%, -100%); font-size: 4vh; color: var(--lime); pointer-events: none; animation: money 1.5s ease-out forwards; }

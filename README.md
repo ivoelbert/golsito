@@ -70,13 +70,13 @@ All of it lives in `world/plan.js` (coastline, terrain, districts, streets). The
 
 ## Crowds
 
-Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the green bar on their tag) and they cheer, talk and pay. Then they dare you to *tirar cortes*: the tag turns gold ("tirá cortes! · 0/3", with "stop + hold Space + tap W" under it) and they pump their fists at you. Bang 3 cortes within 16 m of them and they tip 30% of the reward on the spot. You can cut the music for it, and the dare stays open until their 4-minute cooldown runs out. Any crowd in earshot jumps on every bang. The very first payout also says so in a toast. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish). While you're in range but too quiet, a yellow line under the tag says what's missing: `turn the knob up`, `open the trunk (T)`, `park closer` (any mix of those), or `too loud for your gear · upgrade first` when even everything maxed right next to them isn't enough.
+Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Crowds around you have a small floating marker (name + the watts they need, later the cortes count or ✓). Get within 16 m and that group moves into the **crowd card** at the top center: a status pill, their name and money, what reaches them from where you are, the progress bar, what they say (the subtitles live in the card) and a yellow hint; a ▼ over their heads shows who it is. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the green bar) and they cheer, talk and pay. Then they dare you to *tirar cortes*: the card turns gold ("tirá cortes! · 0/3", with "stop + hold Space + tap W" as the hint) and they pump their fists at you. Bang 3 cortes within 16 m of them and they tip 30% of the reward on the spot. You can cut the music for it, and the dare stays open until their 4-minute cooldown runs out. Any crowd in earshot jumps on every bang. The very first payout also says so in a toast. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish). While you're in range but too quiet, the yellow hint says what's missing: `turn the knob up`, `open the trunk (T)`, `park closer` (any mix of those), or `too loud for your gear · upgrade first` when even everything maxed right next to them isn't enough.
 
 The first time a group dances for you they pay the full reward and become fans (remembered in your save). Fans tip 25% of it when you come back, at most every 4 minutes: a fallback if you're short on cash, not a farm.
 
 - **Loudness is shown in watts**, which grow linearly and get absurd fast. Under the hood it's still dB (+3 dB = 2× the watts, +10 dB = 10×), and the HUD shows the dB in small print. All of this lives in `game/loud.js`.
 - **Only the knob and the trunk count.** Knob all the way = everything the build has; an open trunk doubles the trunk's share. EQ and LOUD only change how it sounds (MEGA BASS is still the right answer). The stock CD-2000 puts out about 71 W at vol 30 (clean) and 200 W at vol 40 (clipping hard). The faceplate says "5000W PMPO", of course.
-- **Distance:** within 7 m a crowd gets all of it. Twice as far, they get a quarter. Each tag shows what the group needs and what reaches them from where you are ("you: 18 W").
+- **Distance:** within 7 m a crowd gets all of it. Twice as far, they get a quarter. The card shows what the group needs and what reaches them from where you are ("you: 18 W").
 - **Who wants what.** Nothing is random: every group always needs the same amount, set by the **difficulty** you pick when you start (and can change in the pause menu). The first three kinds want stock-stereo levels; every other kind belongs to a milestone (see the ladder below) and sits between what the previous upgrade and that upgrade can do maxed out. The difficulty picks where in that band:
   - **Easy**: well under the top. A decent volume does it, no trunk tricks needed, and some groups of each kind already dance one upgrade early.
   - **Normal**: spread through the band. The pickiest group of each kind wants the knob maxed (and the trunk open, once you have one).
@@ -97,7 +97,7 @@ The first time a group dances for you they pay the full reward and become fans (
   | Murga Los Sordos | 3 | La Rambla, the Diagonal's far end, Punta del Faro | 41–70 kW | 60–92 kW | 81–99 kW | $8,400–11,000 |
 
   The stock stereo maxed out can only please the first three.
-- Code: `world/people.js` (spots, rules, instanced bodies and dances) and `ui/dialogue.js` (subtitles, tags over the groups, the "+$" popups). Lines live in `LINES` in `people.js`.
+- Code: `world/people.js` (spots, rules, instanced bodies and dances) and `ui/dialogue.js` (subtitles, the crowd markers and card, the "+$" popups). Lines live in `LINES` in `people.js`.
 
 ## Progression: shops, parts, the trunk
 
@@ -176,7 +176,7 @@ src/
   audio/engine.js      the engine: a procedural four-cylinder (firing pulses, rasp, exhaust resonances, turbo whistle, blow-off, overrun pops)
   audio/radio.js       synth radio (two stations) feeding the stereo
   audio/player.js      your own song: decode, loudness match, tempo estimate, loop into the stereo
-  ui/                  HUD (minimap, speed, power meter, next-upgrade hint), the head unit, subtitles + crowd tags, the shop screen, the trunk editor, menu screens
+  ui/                  HUD (minimap, speed, power meter, next-upgrade hint), the head unit, subtitles + crowd markers and card, the shop screen, the trunk editor, menu screens
 ```
 
 All textures are generated in code at PS1/PS2 sizes; there are no image assets. The look settings (resolution, bloom, color depth…) live in `PS1.S` in `engine/ps1.js`.
