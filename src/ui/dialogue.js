@@ -81,7 +81,7 @@ export class CrowdTags {
   }
   update(groups, camera, t, reach) {
     const near = groups.filter((g) => g.dist < 60).sort((a, b) => a.dist - b.dist).slice(0, 4);
-    const active = near.find((g) => g.inRange) || null, c = this.card, q = this.q;
+    const active = near.find((g) => g.engaged) || null, c = this.card, q = this.q; // the card: only the group you've stopped next to
     c.classList.toggle('active', !!active);
     if (active) {
       const d = this.describe(active, t, reach), set = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };

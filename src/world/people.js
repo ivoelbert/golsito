@@ -115,7 +115,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     const K = GROUP_KINDS[kind], n = 3 + Math.floor(rnd() * 4), ring = 1.5 + n * 0.18, spot = findSpot(x0, z0, ring + 0.6);
     if (!spot) continue;
     const [x, z] = spot;
-    const g = { id, kind, K, x, z, y: heightAt(x, z), ring, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
+    const g = { id, kind, K, x, z, y: heightAt(x, z), ring, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, engaged: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
       paidUntil: 0, dare: false, cortes: 0, cheer: 0, meh: 0, lastLine: '' };
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rnd() * 0.4, px = x + Math.cos(a) * ring, pz = z + Math.sin(a) * ring;
@@ -194,10 +194,11 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
   people.forEach((p, i) => { Object.assign(O, { yaw: 0 }); pose(i, p, { ...O, yaw: p.yaw }); });
 
   /* ---------- the rules ----------
-     You have to be parked close (HEAR m), no matter how loud you are. Loud enough for START s → they start dancing (silently).
+     Within HEAR m they hear you (and turn to look), but they only deal with you when you're engaged: stopped (under STILL m/s)
+     and close (CLOSE m; the FM crew keeps HEAR). Engaged and loud enough for START s → they start dancing (silently).
      Keep it up for HYPE s (the bar on their tag) → they cheer, talk and pay, then dare you to tirar cortes: CORTES of them in range → a tip.
      Too quiet → after a few seconds they tell you off. Cut the music or drive off mid-dance → they complain, the hype drains. */
-  const HEAR = 16, START = 1, HYPE = 6, COOLDOWN = 240;
+  const HEAR = 16, CLOSE = 10, STILL = 1.5, START = 1, HYPE = 6, COOLDOWN = 240;
   const say = (g, type, valid) => { // valid(): checked again if the line has to wait in the queue (a stale dare shouldn't play after the tip)
     const pool = LINES[type]; let line = pick(Math.random, pool); if (pool.length > 1) while (line === g.lastLine) line = pick(Math.random, pool);
     g.lastLine = line; const p = pick(Math.random, g.members);
@@ -213,7 +214,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
   };
   const stopDancing = (g, line) => { g.state = g.inRange ? 'listen' : 'idle'; g.done = false; g.meh = 1.2; g.saidLow = true; if (line) say(g, line); };
   const api = {
-    groups, HEAR, HYPE, setDifficulty,
+    groups, HEAR, CLOSE, HYPE, setDifficulty,
     everyone: false, // the finale: the whole city dances, wherever they are
     tipMul: 1, // the straight pipe makes the cortes tip bigger (main.js sets it from the build)
     tipFor: (g) => niceMoney(g.reward * CORTES_TIP * api.tipMul),
@@ -230,30 +231,33 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     },
     // rating: { db, watts, kind: 'music' | 'static' | 'mute' | 'silent' }
     update(t, dt, player, rating, bpm, camera) {
-      const beat = (t * (bpm || 100)) / 60, cx = camera.position.x, cz = camera.position.z;
+      const beat = (t * (bpm || 100)) / 60, cx = camera.position.x, cz = camera.position.z, speed = player ? Math.hypot(player.vx || 0, player.vz || 0) : 0;
       for (const g of groups) {
         const d = player ? Math.hypot(player.x - g.x, player.z - g.z) : 1e9, inRange = d < HEAR;
         const heard = inRange ? atDistance(rating.watts || 0, d) : 0; // watts reaching this group (nothing from blocks away)
         const loudEnough = rating.kind === 'music' && heard >= g.need;
-        g.heard = heard; g.dist = d; g.inRange = inRange; g.cheer = Math.max(0, g.cheer - dt); g.meh = Math.max(0, g.meh - dt);
+        // engaged: parked next to them (a little slack once engaged, so it doesn't flicker as you settle)
+        const close = g.special ? HEAR : CLOSE, engaged = !!player && d < (g.engaged ? close + 1.5 : close) && speed < (g.engaged ? 2.5 : STILL);
+        g.engaged = engaged; g.heard = heard; g.dist = d; g.inRange = inRange; g.cheer = Math.max(0, g.cheer - dt); g.meh = Math.max(0, g.meh - dt);
         if (api.everyone) { g.state = 'dance'; g.cheer = 1; continue; }
         if (g.special) continue; // the FM crew: driven by game/finale.js
         if (g.dare && t >= g.paidUntil) g.dare = false; // the dare runs out with the cooldown
-        if (loudEnough) { g.hold += dt; g.low = 0; } else { g.hold = 0; g.low = inRange && rating.kind !== 'silent' ? g.low + dt : 0; }
+        const good = engaged && loudEnough; // driving by doesn't count, and they only tell you off when you've stopped next to them
+        if (good) { g.hold += dt; g.low = 0; } else { g.hold = 0; g.low = engaged && !loudEnough && rating.kind !== 'silent' ? g.low + dt : 0; }
         g.away = inRange ? 0 : g.away + dt;
 
         if (g.state === 'dance') {
-          if (loudEnough) {
+          if (good) {
             if (!g.done) { g.hype += dt; if (g.hype >= HYPE) payout(g, t); }
           } else {
             g.hype = Math.max(0, g.hype - dt * 0.5);
             if (!inRange && g.away > 1) stopDancing(g, !g.done && g.hype > 1.5 ? 'leave' : null);
-            else if (inRange && g.low > 1.5) stopDancing(g, g.dare ? null : 'stop'); // (cutting the music to do cortes is fine)
+            else if (engaged && g.low > 1.5) stopDancing(g, g.dare ? null : 'stop'); // (cutting the music to do cortes is fine; creeping along just drains the bar)
           }
         } else {
           g.hype = Math.max(0, g.hype - dt * 0.5);
-          if (inRange && g.hold > START) { g.state = 'dance'; g.done = false; }                                      // they're in (no talking yet)
-          else if (inRange && g.low > 3 && !g.saidLow) { g.state = 'listen'; g.meh = 1.2; g.saidLow = true; say(g, rating.kind === 'static' ? 'static' : 'reject'); }
+          if (engaged && g.hold > START) { g.state = 'dance'; g.done = false; }                                      // they're in (no talking yet)
+          else if (engaged && g.low > 3 && !g.saidLow) { g.state = 'listen'; g.meh = 1.2; g.saidLow = true; say(g, rating.kind === 'static' ? 'static' : 'reject'); }
           else if (inRange && g.state === 'idle' && rating.watts > 0) g.state = 'listen';
           else if (!inRange && d > 34) { g.state = 'idle'; if (d > 45) { g.saidLow = false; g.hype = 0; } }
         }
