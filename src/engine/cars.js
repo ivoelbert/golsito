@@ -482,7 +482,7 @@ export function buildCars() {
     const glow = new T.Mesh(A.plane(1, 1, 1, 1), glowMat); glow.position.y = 0.03; glow.renderOrder = 2; root.add(glow);
     const light = { pos: new T.Vector3(), color: new T.Color(cfg.glow ?? 0xff3fb4), range: 5, intensity: 0.9 };
     const cache = {}; let model = null;
-    const gear = { wall: null, roof: false, gen: false, open: 0 }; let wallMat = null;
+    const gear = { wall: null, roof: false, gen: false, pipe: false, open: 0 }; let wallMat = null;
     // the backfire flame out of the model's tailpipe: a hot core, an orange lick and a blue edge
     const flame = new T.Group(), fBlue = A.halo(0x3a5cff, 1, 0.45), fOrange = A.halo(0xff5a10, 1, 0.9), fCore = A.halo(0xffd890, 1, 0.9);
     for (const f of [fBlue, fOrange, fCore]) f.renderOrder = 3; // after the shadow + underglow planes, or they paint over it
@@ -497,6 +497,9 @@ export function buildCars() {
       ref.bodyMesh.geometry = open ? ref.body.geoOpen : ref.body.geo; ref.rd.visible = !open;
       if (G.lid) { G.lid.visible = open; G.lid.rotation.z = -1.55 * gear.open; }
       for (const w of [0, 1, 2]) if (G['tub' + w]) G['tub' + w].visible = open && gear.wall === w;
+      // the straight pipe: a fatter, longer chrome tip. The flame sits just past the tip's open end (its local +y points back)
+      ref.ex.scale.set(gear.pipe ? 1.45 : 1, gear.pipe ? 1.5 : 1, gear.pipe ? 1.45 : 1);
+      root.updateMatrixWorld(true); flame.position.copy(tilt.worldToLocal(ref.ex.localToWorld(new T.Vector3(0, 0.2, 0))));
     };
     const s = {
       root, tilt, light, glow, wheels: [], id: null,
@@ -506,8 +509,6 @@ export function buildCars() {
         model = cache[key] || (cache[key] = buildModel(e, id, paint));
         holder.add(model.g); s.wheels = model.wheels; applyGear();
         const sp = SPECS[id]; glow.scale.set(sp.W + 1.5, 1, sp.L + 1.7); shadow.scale.set(sp.W + 0.5, 1, sp.L + 0.6);
-        // the flame sits just past the tailpipe's open end (the pipe's local +y points back)
-        root.updateMatrixWorld(true); flame.position.copy(tilt.worldToLocal(model.ref.ex.localToWorld(new T.Vector3(0, 0.2, 0))));
       },
       setPaint(c) { paint.uniforms.uColor.value.set(c); },
       setGlow(c) {

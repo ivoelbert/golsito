@@ -72,7 +72,7 @@ export function needFor(K, j, n, diff = 'normal') {
   return Math.max(1, floorNice(Math.min(top * (bot / top) ** u, top * 0.97)));
 }
 export const REVISIT = 0.25; // fans you've already won over tip 25% when you come back (after the cooldown)
-export const CORTES = 5, CORTES_TIP = 0.3; // after the first payout they dare you: 5 cortes next to them → a tip of 30% of the reward
+export const CORTES = 5, CORTES_TIP = 0.3; // after the first payout they dare you: 5 cortes next to them → a tip of 30% of the reward (× the exhaust's tipMul)
 
 export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal') {
   const A = ASSETS, rnd = A.rng(4321), groups = [], people = [];
@@ -215,6 +215,8 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
   const api = {
     groups, HEAR, HYPE, setDifficulty,
     everyone: false, // the finale: the whole city dances, wherever they are
+    tipMul: 1, // the straight pipe makes the cortes tip bigger (main.js sets it from the build)
+    tipFor: (g) => niceMoney(g.reward * CORTES_TIP * api.tipMul),
     // a line from someone in the group (used by the finale for the FM crew)
     talk(g, text) { const p = pick(Math.random, g.members); hooks.say({ who: `${p.role} · ${g.K.name}`, color: g.K.color, text, voice: p.voice }); },
     // a corte went off at x, z: everyone in earshot jumps, and a group that dared you counts it (CORTES of them → the tip)
@@ -223,7 +225,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
         if (g.special || Math.hypot(x - g.x, z - g.z) >= HEAR) continue;
         g.cheer = Math.max(g.cheer, 0.7);
         if (!g.dare || t >= g.paidUntil) continue;
-        if (++g.cortes >= CORTES) { g.dare = false; g.cheer = 1.6; hooks.pay(g, niceMoney(g.reward * CORTES_TIP), 'tip'); say(g, 'cortes'); }
+        if (++g.cortes >= CORTES) { g.dare = false; g.cheer = 1.6; hooks.pay(g, api.tipFor(g), 'tip'); say(g, 'cortes'); }
       }
     },
     // rating: { db, watts, kind: 'music' | 'static' | 'mute' | 'silent' }

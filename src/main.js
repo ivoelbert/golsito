@@ -92,7 +92,8 @@ async function boot() {
   function applyBuild() {
     pw = power(build); gr = grime(build, pw);
     stereo.setUnit(build.head); stereo.setPower(pw); audio.setGrime(gr);
-    player.setGear({ wall: build.trunk ? PARTS[build.trunk].wall : null, roof: !!build.roof, gen: !!build.seat });
+    player.setGear({ wall: build.trunk ? PARTS[build.trunk].wall : null, roof: !!build.roof, gen: !!build.seat, pipe: !!build.exhaust });
+    crowds.tipMul = build.exhaust ? PARTS[build.exhaust].tipMul : 1;
     drawWall(wallCv[0].getContext('2d'), build, 256, 160); drawWall(wallCv[1].getContext('2d'), build, 256, 160, { em: true, glow: '#ff4fa3' });
     wallTex.forEach((t) => (t.needsUpdate = true));
     if (!build.trunk && trunk.open) setTrunk(false);
@@ -106,7 +107,7 @@ async function boot() {
     setTrunk(!trunk.open); if (trunk.open) hud.toast(`Trunk open · trunk power ×2`, 1.6);
   }
 
-  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'), 6, (id) => fans.has(id), dialogue);
+  const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'), 6, (id) => fans.has(id), dialogue, (g) => crowds.tipFor(g));
   const params0 = new URLSearchParams(location.search);
   if (import.meta.env.DEV && DIFFICULTY[params0.get('diff')]) diff = params0.get('diff'); // ?diff=easy|normal|hard (dev)
   const crowds = buildCrowds(city.scene, city.env, city.col, {
@@ -295,9 +296,9 @@ async function boot() {
       chase.update(dt, vehicle);
       audio.engine(vehicle.rpm, inp.throttle, true, vehicle.gear, { free: vehicle.free, limiter: vehicle.limiter }); audio.skid(vehicle.slip);
       // cortes (Space + tapping W, stopped): each lift-off bangs and spits a flame; held at the limiter it crackles and flickers
-      if (vehicle.bang) { crowds.corte(vehicle.x, vehicle.z, t); audio.bang(vehicle.bang); flameK = Math.max(flameK, 0.6 + vehicle.bang * 0.5); chase.bump(0.02 + vehicle.bang * 0.03); vehicle.bang = 0; }
+      if (vehicle.bang) { crowds.corte(vehicle.x, vehicle.z, t); audio.bang(vehicle.bang); flameK = Math.max(flameK, (0.6 + vehicle.bang * 0.5) * (build.exhaust ? 1.35 : 1)); chase.bump(0.02 + vehicle.bang * 0.03); vehicle.bang = 0; }
       if (vehicle.limiter && Math.random() < dt * 5) flameK = Math.max(flameK, 0.35 + Math.random() * 0.25);
-      flameK *= Math.exp(-dt * 13); player.flame(Math.min(1.2, flameK));
+      flameK *= Math.exp(-dt * 13); player.flame(Math.min(build.exhaust ? 1.6 : 1.2, flameK));
       audio.horn(Input.down('KeyH'));
       if (Input.hit('KeyC')) { chase.cycle(); hud.toast('Camera: ' + chase.modeName, 1.2); }
       if (Input.hit('KeyQ')) stereo.external(-1);

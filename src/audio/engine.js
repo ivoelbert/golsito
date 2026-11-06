@@ -91,6 +91,8 @@ export function makeEngine(ctx, noiseBuf, dest) {
 
   return {
     bang,
+    // the straight pipe: bangs ~3 dB louder
+    setPipe(on) { bangOut.gain.setTargetAtTime(on ? 1.8 : 1.25, ctx.currentTime, 0.05); },
     // rpm (900 idle … ~6900), throttle 0..1, on (false = silent), gear (1..5, for the shift dip),
     // rev: { free (revving in place: no load), limiter (held against the ignition cut) }
     update(rpm, throttle, on = true, gear = 1, rev = {}) {

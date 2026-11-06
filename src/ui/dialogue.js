@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { fmtW, money, niceMoney, atDistance, NEAR } from '../game/loud.js';
 import { REVISIT, CORTES, CORTES_TIP } from '../world/people.js';
+const baseTip = (g) => niceMoney(g.reward * CORTES_TIP);
 
 const CPS = 32; // typewriter speed (characters per second); the mumble is spread over the same time
 
@@ -50,8 +51,8 @@ function coach(g, s) {
      (the Dialogue subtitles live inside it) and the yellow hint. A little ▼ over their heads shows who it is. */
 const STATE_COLOR = { no: '#ff4fa3', ok: '#8dff9a', dance: '#8dff9a', tip: '#ffd23f' };
 export class CrowdTags {
-  constructor(root, hype = 6, isFan = () => false, dialogue = null) {
-    this.root = root; this.hype = hype; this.isFan = isFan; this.marks = []; this.v = new THREE.Vector3();
+  constructor(root, hype = 6, isFan = () => false, dialogue = null, tipFor = baseTip) {
+    this.root = root; this.hype = hype; this.isFan = isFan; this.tipFor = tipFor; this.marks = []; this.v = new THREE.Vector3();
     for (let i = 0; i < 4; i++) {
       const el = document.createElement('div'); el.className = 'cmark'; el.style.display = 'none'; el.innerHTML = '<b></b><span></span>';
       root.appendChild(el); this.marks.push(el);
@@ -71,7 +72,7 @@ export class CrowdTags {
     return {
       cls: cls + (paid && !daring ? ' paid' : ''),
       b: daring ? `tirá cortes! · ${g.cortes}/${CORTES}` : filling || (paid && g.state === 'dance') ? 'dancing!' : paid ? 'paid ✓' : `needs ${fmtW(g.need)}`,
-      name: daring ? `${g.K.name} · ${money(niceMoney(g.reward * CORTES_TIP))} tip` : paid ? (g.state === 'dance' ? `${g.K.name} · paid ✓` : g.K.name) : fan ? `${g.K.name} · fans · ${money(niceMoney(g.reward * REVISIT))}` : `${g.K.name} · ${money(g.reward)}`,
+      name: daring ? `${g.K.name} · ${money(this.tipFor(g))} tip` : paid ? (g.state === 'dance' ? `${g.K.name} · paid ✓` : g.K.name) : fan ? `${g.K.name} · fans · ${money(niceMoney(g.reward * REVISIT))}` : `${g.K.name} · ${money(g.reward)}`,
       you: !g.inRange ? 'come closer' : daring ? '' : g.heard > 0 ? `you: ${fmtW(g.heard)}` : '',
       hint: daring ? (g.inRange ? 'stop + hold Space + tap W' : '') : g.inRange && !ok && reach && !paid ? coach(g, reach) : '',
       p: filling ? g.hype / this.hype : daring ? g.cortes / CORTES : null, // how long until they pay (green), then the cortes they want (gold)

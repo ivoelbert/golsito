@@ -8,7 +8,7 @@ import { fmtW } from './loud.js';
 export const SHOPS = {
   woofer: { name: 'Woofer King', tag: 'Car audio · since 1998', color: '#2de2e6', hex: 0x2de2e6,
     hello: 'Head units, speakers, subs, amps. If it goes boom, we sell it.' },
-  chapa: { name: 'Chapa y Bajo', tag: 'Custom trunk builds', color: '#ff4fa3', hex: 0xff4fa3,
+  chapa: { name: 'Chapa y Bajo', tag: 'Trunk builds · exhausts', color: '#ff4fa3', hex: 0xff4fa3,
     hello: 'We cut, we weld, we carpet. Your back seat was holding you back anyway.' },
   rayo: { name: 'Baterías El Rayo', tag: 'Auto electric', color: '#ffd23a', hex: 0xffd23a,
     hello: 'Your amps are thirsty. We sell the juice.' },
@@ -30,10 +30,10 @@ export const PARTS = Object.fromEntries([
   P('doors', { slot: 'doors', shop: 'woofer', price: 200, watts: 150, rattle: 0.15, name: 'Turbo-Sound 6.5" door speakers', short: 'Door speakers', blurb: 'A pair of coaxials. Your door panels will start buzzing. That\'s the sound of progress.' }),
   P('deck', { slot: 'deck', shop: 'woofer', price: 400, watts: 350, rattle: 0.2, name: 'Bajo Profundo 6×9 rear deck', short: '6×9 rear deck', blurb: 'Two ovals on the parcel shelf, facing the rear window. Classic.' }),
   P('tube', { slot: 'tube', shop: 'woofer', price: 900, watts: 1500, rattle: 0.35, boom: 0.3, name: 'Tubo Loco 10" bass tube', short: 'Bass tube', blurb: 'A powered sub in a tube. Lives on the back seat. Wears the seatbelt.' }),
-  // trunk builds (the grid)
-  P('box', { slot: 'trunk', shop: 'chapa', price: 1000, gw: 4, gh: 3, wall: 0, name: 'Trunk box', short: 'Trunk box 4×3', blurb: 'A carpeted box where your trunk used to be. 4×3 slots. Lets you open the trunk for 2× trunk power.' }),
-  P('seatdel', { slot: 'trunk', shop: 'chapa', price: 1500, gw: 6, gh: 4, wall: 1, name: 'Rear-seat delete', short: 'Rear-seat delete 6×4', blurb: 'The back seat goes in a dumpster. 6×4 slots. Nobody was sitting there anyway.' }),
-  P('hatch', { slot: 'trunk', shop: 'chapa', price: 2500, gw: 8, gh: 5, wall: 2, name: 'Full hatch build', short: 'Full hatch 8×5', blurb: 'Everything behind the front seats is speaker now. 8×5 slots. The car is a cabinet with wheels.' }),
+  // the trunk build (the grid): one size, the big one (smaller builds were just money you'd throw away later)
+  P('hatch', { slot: 'trunk', shop: 'chapa', price: 2000, gw: 8, gh: 5, wall: 2, name: 'Full hatch build', short: 'Full hatch 8×5', blurb: 'The back seat goes in a dumpster and everything behind the front seats is speaker now. 8×5 slots. Open it (parked) for 2× trunk power.' }),
+  // the exhaust: no watts, but cortes bang harder and crowds tip more for them (people.js)
+  P('pipe', { slot: 'exhaust', shop: 'chapa', price: 1200, tipMul: 1.5, name: 'Escape Directo straight pipe', short: 'Straight pipe', blurb: 'Muffler delete and a fat chrome tip. Your cortes bang harder, spit bigger flames, and crowds tip 50% more for them.' }),
   // subs (grid)
   P('sub12', { slot: 'grid', kind: 'sub', shop: 'woofer', price: 800, subs: 2000, w: 2, h: 2, rattle: 0.3, boom: 0.4, name: 'Mr. Woofer 12"', short: '12" sub', blurb: 'Takes 2 kW. Needs an amp to push it and a battery to feed the amp.' }),
   P('sub15', { slot: 'grid', kind: 'sub', shop: 'woofer', price: 2000, subs: 6000, w: 3, h: 3, rattle: 0.25, boom: 0.7, name: 'Mr. Woofer 15"', short: '15" sub', blurb: 'Takes 6 kW. Your mirrors will never be adjusted correctly again.' }),
@@ -55,15 +55,17 @@ export const PARTS = Object.fromEntries([
   P('horns', { slot: 'roof', shop: 'pirata', price: 8000, watts: 50000, honk: 1, name: 'Roof PA horns', short: 'Roof horns', blurb: '+50 kW of stadium horns bolted to the roof. Self-powered. Heard from the next city.' }),
 ].map((p) => [p.id, p]));
 
-export const SLOTS = ['head', 'doors', 'deck', 'tube', 'roof', 'seat', 'alt', 'trunk'];
+export const SLOTS = ['head', 'doors', 'deck', 'tube', 'roof', 'seat', 'alt', 'exhaust', 'trunk'];
 export const STOCK_ALT = 1000; // the stock alternator feeds 1 kW to the trunk
 export const SELL_BACK = 0.5;
 
-export function newBuild() { return { head: 'cd2000', doors: null, deck: null, tube: null, roof: null, seat: null, alt: null, trunk: null, grid: [], bag: [], got: ['cd2000'] }; }
+export function newBuild() { return { head: 'cd2000', doors: null, deck: null, tube: null, roof: null, seat: null, alt: null, exhaust: null, trunk: null, grid: [], bag: [], got: ['cd2000'] }; }
 export function cleanBuild(b) {
   const n = { ...newBuild(), ...(b || {}) };
-  n.grid = (n.grid || []).filter((it) => PARTS[it.id]); n.bag = (n.bag || []).filter((id) => PARTS[id]); n.got = [...new Set([...(n.got || []), n.head])];
+  n.grid = (n.grid || []).filter((it) => PARTS[it.id]); n.bag = (n.bag || []).filter((id) => PARTS[id]);
   if (!PARTS[n.head]) n.head = 'cd2000';
+  if (n.trunk && !PARTS[n.trunk]) { n.trunk = 'hatch'; refit(n); } // old saves with the smaller trunk builds: on the house
+  n.got = [...new Set([...(n.got || []), n.head, ...(n.trunk ? [n.trunk] : [])])].filter((id) => PARTS[id]);
   return n;
 }
 
@@ -116,19 +118,19 @@ export function grime(b, pw = power(b)) {
   let rattle = 0, boom = 0;
   for (const s of ['doors', 'deck', 'tube']) if (b[s]) { rattle += PARTS[b[s]].rattle || 0; boom += PARTS[b[s]].boom || 0; }
   if (b.trunk) for (const it of b.grid) { rattle += PARTS[it.id].rattle || 0; boom += PARTS[it.id].boom || 0; }
-  return { tier, drive: tier * 2.6, clipK: 1.6 + tier * 0.8, rattle: Math.min(1, rattle * 0.6), boom: Math.min(1, boom * 0.35), honk: b.roof ? 1 : 0, hum: b.seat ? 1 : 0, face: pw.head.face };
+  return { tier, drive: tier * 2.6, clipK: 1.6 + tier * 0.8, rattle: Math.min(1, rattle * 0.6), boom: Math.min(1, boom * 0.35), honk: b.roof ? 1 : 0, hum: b.seat ? 1 : 0, pipe: b.exhaust ? 1 : 0, face: pw.head.face };
 }
 
 /* ---------- buying and selling ---------- */
 const owned = (b, id) => { const p = PARTS[id]; return p.slot === 'grid' ? b.grid.filter((it) => it.id === id).length + b.bag.filter((x) => x === id).length : b[p.slot] === id ? 1 : 0; };
 export { owned };
 export const sellPrice = (id) => Math.round((PARTS[id].price * SELL_BACK) / 5) * 5;
-const TRUNK_RANK = { box: 1, seatdel: 2, hatch: 3 }, HEAD_RANK = { cd2000: 0, mp3: 1, dsp: 2 };
+const HEAD_RANK = { cd2000: 0, mp3: 1, dsp: 2 };
 // can you buy it right now? → { ok, why, tradeIn }
 export function canBuy(b, id, cash) {
   const p = PARTS[id];
   if (p.slot === 'grid' && !b.trunk) return { ok: false, why: 'Needs a trunk first' };
-  if (p.slot === 'trunk' && b.trunk && TRUNK_RANK[b.trunk] >= TRUNK_RANK[id]) return { ok: false, why: b.trunk === id ? 'Installed' : 'You have a bigger one' };
+  if (p.slot === 'trunk' && b.trunk) return { ok: false, why: 'Installed' };
   if (p.slot === 'head' && HEAD_RANK[b.head] >= HEAD_RANK[id]) return { ok: false, why: b.head === id ? 'Installed' : 'You have a better one' };
   if (p.slot !== 'grid' && p.slot !== 'trunk' && p.slot !== 'head' && b[p.slot] === id) return { ok: false, why: 'Installed' };
   const tradeIn = p.slot === 'trunk' || p.slot === 'grid' ? 0 : b[p.slot] && b[p.slot] !== id ? sellPrice(b[p.slot]) : 0;
@@ -151,13 +153,13 @@ export function sell(b, where, i) {
 }
 
 /* ---------- what to buy next (the HUD hint) ---------- */
-export const LADDER = ['doors', 'deck', 'mp3', 'tube', 'box', 'sub12', 'amp2k', 'bat100', 'seatdel', 'sub15', 'amp5k', 'agm', 'hatch', 'sub18', 'amp20k', 'lith', 'horns', 'gen', 'amp40k', 'sub21'];
+export const LADDER = ['doors', 'deck', 'mp3', 'tube', 'hatch', 'sub12', 'amp2k', 'bat100', 'sub15', 'amp5k', 'agm', 'sub18', 'amp20k', 'lith', 'horns', 'gen', 'amp40k', 'sub21']; // (the straight pipe is optional)
 export function nextGoal(b) {
   const goal = (id, again) => ({ id, p: PARTS[id], shop: SHOPS[PARTS[id].shop], again });
   for (const id of LADDER) {
     const p = PARTS[id];
     if (b.got.includes(id)) continue;
-    if (p.slot === 'trunk' && b.trunk && TRUNK_RANK[b.trunk] >= TRUNK_RANK[id]) continue;
+    if (p.slot === 'trunk' && b.trunk) continue;
     return goal(id);
   }
   // the last stretch: the loudest car in the city (DSP-666, two 21" subs, two 40 kW amps)
@@ -168,6 +170,7 @@ export function nextGoal(b) {
 }
 export const statLine = (p) => {
   if (p.slot === 'trunk') return `${p.gw}×${p.gh} trunk grid`;
+  if (p.tipMul) return `cortes tips +${Math.round((p.tipMul - 1) * 100)}% · bigger bangs`;
   if (p.slot === 'head') return `${fmtW(p.watts)} · knob to ${p.maxVol}`;
   if (p.subs) return `takes ${fmtW(p.subs)} · ${p.w}×${p.h}`;
   if (p.amps) return `pushes ${fmtW(p.amps)} · ${p.w}×${p.h}`;
@@ -181,10 +184,10 @@ export function presetBuild(m) {
   const b = newBuild(), add = (...ids) => ids.forEach((id) => { const r = buy(b, id); void r; });
   if (m >= 1) add('doors', 'deck');
   if (m >= 2) add('mp3', 'tube');
-  if (m >= 3) add('box', 'sub12', 'amp2k', 'bat100');
-  if (m >= 4) add('seatdel', 'sub15', 'amp5k', 'agm');
+  if (m >= 3) add('hatch', 'sub12', 'amp2k', 'bat100');
+  if (m >= 4) add('sub15', 'amp5k', 'agm');
   if (m >= 5) {
-    add('hatch'); b.grid = []; b.bag = [];
+    b.grid = []; b.bag = [];
     b.grid.push({ id: 'sub18', x: 0, y: 0, r: 0 }, { id: 'amp20k', x: 0, y: 4, r: 0 }, { id: 'sub15', x: 4, y: 0, r: 0 }, { id: 'lith', x: 4, y: 3, r: 0 },
       { id: 'amp5k', x: 7, y: 0, r: 1 }, { id: 'agm', x: 6, y: 3, r: 0 }, { id: 'bat100', x: 7, y: 3, r: 0 });
     b.got.push('sub18', 'amp20k', 'lith');

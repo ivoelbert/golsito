@@ -70,7 +70,7 @@ All of it lives in `world/plan.js` (coastline, terrain, districts, streets). The
 
 ## Crowds
 
-Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Crowds around you have a small floating marker (name + the watts they need, later the cortes count or ✓). Get within 16 m and that group moves into the **crowd card** at the top center: a status pill, their name and money, what reaches them from where you are, the progress bar, what they say (the subtitles live in the card) and a yellow hint; a ▼ over their heads shows who it is. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the green bar) and they cheer, talk and pay. Then they dare you to *tirar cortes*: the card turns gold ("tirá cortes! · 0/5", with "stop + hold Space + tap W" as the hint) and they pump their fists at you. Bang 5 cortes within 16 m of them and they tip 30% of the reward on the spot. You can cut the music for it, and the dare stays open until their 4-minute cooldown runs out. Any crowd in earshot jumps on every bang. The very first payout also says so in a toast. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish). While you're in range but too quiet, the yellow hint says what's missing: `turn the knob up`, `open the trunk (T)`, `park closer` (any mix of those), or `too loud for your gear · upgrade first` when even everything maxed right next to them isn't enough.
+Around the city, 30 small groups of people hang out (plus the FM Bolinha crew, see [The endgame](#the-endgame)), and every group needs a minimum amount of power. Crowds around you have a small floating marker (name + the watts they need, later the cortes count or ✓). Get within 16 m and that group moves into the **crowd card** at the top center: a status pill, their name and money, what reaches them from where you are, the progress bar, what they say (the subtitles live in the card) and a yellow hint; a ▼ over their heads shows who it is. Park within 16 m with music loud enough and they start dancing. Keep it up for 6 seconds (the green bar) and they cheer, talk and pay. Then they dare you to *tirar cortes*: the card turns gold ("tirá cortes! · 0/5", with "stop + hold Space + tap W" as the hint) and they pump their fists at you. Bang 5 cortes within 16 m of them and they tip 30% of the reward on the spot (45% with the straight pipe from Chapa y Bajo). You can cut the music for it, and the dare stays open until their 4-minute cooldown runs out. Any crowd in earshot jumps on every bang. The very first payout also says so in a toast. Drive off or cut the music mid-dance and they complain and the hype drains. If you're too quiet, play static or cut the music, they tell you off (subtitles plus mumbled gibberish). While you're in range but too quiet, the yellow hint says what's missing: `turn the knob up`, `open the trunk (T)`, `park closer` (any mix of those), or `too loud for your gear · upgrade first` when even everything maxed right next to them isn't enough.
 
 The first time a group dances for you they pay the full reward and become fans (remembered in your save). Fans tip 25% of it when you come back, at most every 4 minutes: a fallback if you're short on cash, not a farm.
 
@@ -108,7 +108,7 @@ You start with $0 and the stock CD-2000 (200 W maxed out). The hint under your c
 | Shop | Where | Sells |
 |---|---|---|
 | **Woofer King** (cyan) | Av. Independencia, by the plaza | head units, door speakers, 6×9s, bass tube, subs, amps |
-| **Chapa y Bajo** (pink) | Calle Marea, Barrio Color | trunk builds (the grid space) |
+| **Chapa y Bajo** (pink) | Calle Marea, Barrio Color | the trunk build (the 8×5 grid; one size, the big one) and the Escape Directo straight pipe (optional, $1,200: cortes tips +50%, louder bangs, bigger flames, a fat chrome tip) |
 | **Baterías El Rayo** (yellow) | Av. del Puerto | batteries, capacitor, high-output alternator |
 | **Sonido Pirata** (green) | Calle Grúa, behind the containers | the absurd stuff: roof PA horns, a diesel generator, 40 kW amps, 21" subs, the DSP-666 head unit |
 
@@ -119,13 +119,13 @@ You start with $0 and the stock CD-2000 (200 W maxed out). The hint under your c
 | – | stock CD-2000 | – | 200 W | surfers, tourists, abuelas |
 | 1 | door speakers + 6×9 rear deck | $600 | 700 W | kiosk crew |
 | 2 | MP3-9000 head unit + bass tube | $1,450 | 2.5 kW | cumbia kids |
-| 3 | trunk box (4×3) + 12" sub + 2 kW amp + 100Ah battery | $2,800 | 6.5 kW* | bailanta crew |
-| 4 | rear-seat delete (6×4) + 15" + 5 kW amp + AGM | $5,500 | 16.5 kW* | car meet |
-| 5 | full hatch (8×5) + 18" + 20 kW amp + lithium | $9,000 | ~53 kW* | port workers |
+| 3 | full hatch build (8×5) + 12" sub + 2 kW amp + 100Ah battery | $3,800 | 6.5 kW* | bailanta crew |
+| 4 | 15" + 5 kW amp + AGM | $4,000 | 16.5 kW* | car meet |
+| 5 | 18" + 20 kW amp + lithium | $6,500 | ~53 kW* | port workers |
 | 6 | roof PA horns + generator (pirate) | $13,000 | ~100 kW* | Murga Los Sordos |
 | 7 | DSP-666 + two 21" subs + two 40 kW amps (pirate; sell the old trunk parts) | ~$19,300 net | ~213 kW* | the loudest car in the city → [the endgame](#the-endgame) |
 
-\* with the trunk open. A small economy sim (players go for the best-paying groups they can reach, in a semi-random order, and buy as soon as they can afford the next milestone) shows each milestone needs about 2–4.5 new groups, roughly two thirds to three quarters of each new tier, and never a revisit. The whole ladder costs about $51.6k; the city pays about $67k the first time around (plus the cortes tips), so when your car is maxed there are still about 9 crowds left for the endgame mission on Normal.
+\* with the trunk open. A small economy sim (players go for the best-paying groups they can reach, in a semi-random order, and buy as soon as they can afford the next milestone) shows each milestone needs about 1.5–4 new groups and never a revisit. The whole ladder costs about $48.6k; the city pays about $67k the first time around, plus about $20k in cortes tips (about $30k with the straight pipe), so when your car is maxed there are still about 9–14 crowds left for the endgame mission on Normal. The straight pipe isn't on the ladder: it pays for itself after a few crowds.
 
 **Cabin parts** (head unit, door speakers, rear deck, bass tube, roof horns) just add watts. Buying a better one trades the old one in for half.
 

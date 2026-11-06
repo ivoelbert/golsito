@@ -89,7 +89,7 @@ export class AudioSys {
     s.rOut.gain.setTargetAtTime(g.rattle * 0.11, t, 0.1);
     s.boom.gain.setTargetAtTime(g.boom * 12, t, 0.1);
     s.honk.gain.setTargetAtTime(g.honk * 9, t, 0.1);
-    this.hum(g.hum > 0);
+    this.hum(g.hum > 0); this.eng.setPipe(g.pipe > 0);
     this.applyStereo();
   }
   // the generator riding shotgun: a diesel chug under everything
