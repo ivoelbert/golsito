@@ -184,7 +184,7 @@ export function controls({ name, debug, onClose }) {
     <div class="card small">
       ${name ? `<div class="steps"><span>1 · Driver</span><span>2 · Ride</span><b>3 · Street</b></div><h2>Welcome to the street, ${esc(name)}</h2>` : '<h2>Controls</h2>'}
       <div class="keys">
-        ${k(['W', '↑'], 'Gas')}${k(['S', '↓'], 'Brake / reverse')}${k(['A', 'D'], 'Steer')}${k(['Space'], 'Handbrake (drift)')}
+        ${k(['W', '↑'], 'Gas')}${k(['S', '↓'], 'Brake / reverse')}${k(['A', 'D'], 'Steer')}${k(['Space'], 'Handbrake (drift)')}${k(['Space', 'W'], 'Stopped: hold Space, tap W: cortes')}
         ${k(['Q', 'E'], 'Radio preset')}${k(['T'], 'Open / close trunk (parked)')}${k(['Enter'], 'Enter a shop (on its pad)')}${k(['H'], 'Horn')}${k(['C'], 'Camera')}${debug ? k(['F'], 'Free camera') + k(['B'], 'Copy debug info') : ''}${k(['R'], 'Hold: back to Ocean Drive')}${k(['Esc'], 'Pause')}
       </div>
       <p class="p">The stereo under your car is point and click: <b class="cy">grab the knob and turn it</b> like a real one for volume (or scroll). Past volume 30 it starts to clip. EQ and LOUD only change the sound; how loud you are is the knob, plus the trunk once you have one. <b class="pk">SRC plays your own MP3</b> on loop (or drop a file on the window), ⏏ ejects it.</p>

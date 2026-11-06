@@ -6,6 +6,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // Every car drives the same (the Golazo G2's feel): picking one is about looks. accel m/s², top m/s, grip (lateral damping).
 export const STATS = { accel: 5.0, top: 45, grip: 10.0 };
 const GEARS = [0, 12, 21, 30, 38, 99];
+export const LIMITER = 6900; // rpm: the ignition cut
 
 export class Vehicle {
   constructor(slot, wheelbase) {
@@ -14,6 +15,7 @@ export class Vehicle {
     this.yaw = 0; this.steer = 0; this.rpm = 900; this.gear = 1; this.reverse = false;
     this.slip = 0; this.impact = 0; this.pitch = 0; this.roll = 0; this.throttle = 0; this.vLong = 0;
     this.stats = STATS; this.q = new Set(); this.hitTraffic = null;
+    this.free = false; this.limiter = false; this.bang = 0; this.wasThr = 0;
     this.y = 0; this.vy = 0; this.air = false; this.airT = 0; this.landed = 0; this.gPitch = 0; this.gRoll = 0; this.world = null;
   }
   setModel(id, wb) { this.wb = wb; } // the body changes, the handling doesn't
@@ -35,17 +37,20 @@ export class Vehicle {
     const maxSteer = lerp(0.62, 0.17, clamp(sp / 38, 0, 1));
     this.steer += (inp.steer * maxSteer - this.steer) * Math.min(1, dt * (inp.steer ? 6 : 10));
 
+    // cortes: handbrake on and (nearly) stopped = clutch in. W only revs the engine (see the rpm below); the car stays put.
+    const free = this.free = !!inp.handbrake && onGround && sp < 1.5;
     let a = 0;
     if (onGround) {
-      if (inp.throttle) a += vLong < -0.5 ? 11 : st.accel * Math.max(0, 1 - Math.pow(Math.max(0, vLong) / st.top, 2));
-      if (inp.brake) a -= vLong > 0.5 ? 11 : vLong > -9 ? 4.5 : 0;
+      if (inp.throttle && !free) a += vLong < -0.5 ? 11 : st.accel * Math.max(0, 1 - Math.pow(Math.max(0, vLong) / st.top, 2));
+      if (inp.brake && !free) a -= vLong > 0.5 ? 11 : vLong > -9 ? 4.5 : 0;
       if (Math.abs(vLong) > 0.05) a -= Math.sign(vLong) * (0.35 + 0.0011 * vLong * vLong + offDrag + (inp.handbrake ? 3 : 0));
-      const parked = !inp.throttle && !inp.brake && Math.abs(vLong) < 0.6;
+      const parked = (free || (!inp.throttle && !inp.brake)) && Math.abs(vLong) < 0.6;
       if (!parked) a -= 9.8 * 0.85 * (H(this.x + fx * 1.3, this.z + fz * 1.3) - H(this.x - fx * 1.3, this.z - fz * 1.3)) / 2.6; // gravity on slopes
     }
     const prev = vLong;
     vLong += a * dt;
     if (onGround && !inp.throttle && !inp.brake && Math.sign(prev) !== Math.sign(vLong)) vLong = 0;
+    if (free) vLong = Math.sign(vLong) * Math.max(0, Math.abs(vLong) - 6 * dt);
     this.throttle = inp.throttle; this.vLong = vLong;
 
     const hb = inp.handbrake && sp > 4 && onGround;
@@ -94,11 +99,22 @@ export class Vehicle {
     let g = 1; while (g < 5 && v > GEARS[g]) g++;
     this.gear = g;
     const lo = GEARS[g - 1], hi = Math.min(GEARS[g], 46), t = clamp((v - lo) / (hi - lo), 0, 1);
-    const target = v < 0.5 ? 900 + inp.throttle * 1800 : lerp(g === 1 ? 1100 : 2900, 6400, t) + (hb ? 600 : 0);
-    this.rpm += (target - this.rpm) * Math.min(1, dt * 8);
+    if (free) {
+      // free revving: a light tuned 1.6 spins up fast (idle → limiter in ~0.6 s) and falls back slower. Held at the
+      // limiter the ignition cuts in and out (the "brrrap": engine.js plays it); lifting off high bangs in the exhaust.
+      if (inp.throttle) this.rpm = Math.min(LIMITER, this.rpm + 13000 * (1 - (this.rpm / 8500) ** 2) * dt);
+      else this.rpm = Math.max(900, this.rpm - (1200 + (this.rpm - 900) * 1.6) * dt);
+      this.limiter = !!inp.throttle && this.rpm >= LIMITER - 1;
+      if (this.wasThr && !inp.throttle && this.rpm > 3600) this.bang = Math.max(this.bang, Math.min(1, (this.rpm - 3000) / (LIMITER - 3000)));
+    } else {
+      const target = v < 0.5 ? 900 + inp.throttle * 1800 : lerp(g === 1 ? 1100 : 2900, 6400, t) + (hb ? 600 : 0);
+      this.rpm += (target - this.rpm) * Math.min(1, dt * 8); this.limiter = false;
+    }
+    this.wasThr = inp.throttle;
 
     // body motion
-    this.roll += (clamp(-vLong * this.yaw * 0.012, -0.07, 0.07) - this.roll) * Math.min(1, dt * 6);
+    const torque = free ? -((this.rpm - 900) / 6000) * 0.03 : 0; // revving in place rocks the body over (engine torque)
+    this.roll += (clamp(-vLong * this.yaw * 0.012, -0.07, 0.07) + torque - this.roll) * Math.min(1, dt * 6);
     this.pitch += (clamp(-a * 0.005, -0.04, 0.05) - this.pitch) * Math.min(1, dt * 6);
     this.sync(dt);
   }

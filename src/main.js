@@ -65,7 +65,7 @@ async function boot() {
   const audio = new AudioSys(), radio = new Radio(audio);
   const hud = new HUD($('#hud'), city.shops.sites);
   const stereo = new Stereo($('#hud'), audio, radio, profile?.stereo || {}, (st) => save({ stereo: st }), () => toggleTrunk());
-  let bounce = 0, dbShown = 0;
+  let bounce = 0, dbShown = 0, flameK = 0;
   // R: hold it 3 s to go back to Ocean Drive (a tap does nothing, so hitting R instead of T is harmless).
   // Stuck = pressing W or S for 4 s and still within 4 m of where you started: the HUD then suggests it.
   const RESET_HOLD = 3, STUCK_AFTER = 4;
@@ -141,7 +141,7 @@ async function boot() {
     }
   }
   applyBuild();
-  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, hud, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal }; // dev console / headless tests
+  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, player, camera, hud, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal, get flameK() { return flameK; }, set flameK(v) { flameK = v; } }; // dev console / headless tests
   Input.init();
   $('#loading').remove();
 
@@ -293,13 +293,17 @@ async function boot() {
       vehicle.impact = 0; vehicle.landed = 0;
       if (traffic.update(dt, vehicle, t)) audio.beep(415, 0.25, 0.05);
       chase.update(dt, vehicle);
-      audio.engine(vehicle.rpm, inp.throttle, true, vehicle.gear); audio.skid(vehicle.slip);
+      audio.engine(vehicle.rpm, inp.throttle, true, vehicle.gear, { free: vehicle.free, limiter: vehicle.limiter }); audio.skid(vehicle.slip);
+      // cortes (Space + tapping W, stopped): each lift-off bangs and spits a flame; held at the limiter it crackles and flickers
+      if (vehicle.bang) { audio.bang(vehicle.bang); flameK = Math.max(flameK, 0.6 + vehicle.bang * 0.5); chase.bump(0.02 + vehicle.bang * 0.03); vehicle.bang = 0; }
+      if (vehicle.limiter && Math.random() < dt * 5) flameK = Math.max(flameK, 0.35 + Math.random() * 0.25);
+      flameK *= Math.exp(-dt * 13); player.flame(Math.min(1.2, flameK));
       audio.horn(Input.down('KeyH'));
       if (Input.hit('KeyC')) { chase.cycle(); hud.toast('Camera: ' + chase.modeName, 1.2); }
       if (Input.hit('KeyQ')) stereo.external(-1);
       if (Input.hit('KeyE')) stereo.external(1);
       if (Math.hypot(vehicle.x - stuck.x, vehicle.z - stuck.z) > 4) unstick();
-      else if (inp.throttle || inp.brake) { stuck.idleT = 0; if ((stuck.tryT += dt) > STUCK_AFTER) stuck.on = true; }
+      else if ((inp.throttle || inp.brake) && !vehicle.free) { stuck.idleT = 0; if ((stuck.tryT += dt) > STUCK_AFTER) stuck.on = true; } // (revving in place for cortes isn't being stuck)
       else if ((stuck.idleT += dt) > 1.5) stuck.tryT = 0; // let go for a bit: start counting again (the hint, once up, stays until you move)
       if (Input.hit('KeyR')) resetT = 0; // the press has to start while driving
       if (resetT >= 0 && !Input.down('KeyR')) resetT = -1;
@@ -352,7 +356,7 @@ async function boot() {
         if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
       }
     }
-    if (!driving) resetT = -1;
+    if (!driving) { resetT = -1; if (flameK) { flameK = 0; player.flame(0); } }
     hud.setHold(driving && resetT >= 0 ? resetT / RESET_HOLD : null, driving && stuck.on);
     if (state !== 'drive' || !modal) t += dt;
     if (state === 'garage') {

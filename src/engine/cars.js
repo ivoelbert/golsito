@@ -481,6 +481,12 @@ export function buildCars() {
     const light = { pos: new T.Vector3(), color: new T.Color(cfg.glow ?? 0xff3fb4), range: 5, intensity: 0.9 };
     const cache = {}; let model = null;
     const gear = { wall: null, roof: false, gen: false, open: 0 }; let wallMat = null;
+    // tailpipe (rear right, under the bumper) + its backfire flame: a hot core, an orange lick and a blue edge
+    const pipe = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 0.2, 8), P.mat(e, { color: 0x9a9aa8, envMap: ENV, envAmt: 0.9, spec: 0.8 }));
+    pipe.rotation.x = Math.PI / 2; tilt.add(pipe);
+    const flame = new T.Group(), fBlue = A.halo(0x3a5cff, 1, 0.45), fOrange = A.halo(0xff5a10, 1, 0.9), fCore = A.halo(0xffd890, 1, 0.9);
+    for (const f of [fBlue, fOrange, fCore]) f.renderOrder = 3; // after the shadow + underglow planes, or they paint over it
+    flame.add(fBlue, fOrange, fCore); flame.visible = false; tilt.add(flame);
     const applyGear = () => {
       if (!model) return; const ref = model.ref, G = ref.gear, open = gear.wall !== null && gear.open > 0.002;
       if (gear.roof && !G.horns) G.horns = makeHorns(ref, e);
@@ -500,6 +506,7 @@ export function buildCars() {
         model = cache[key] || (cache[key] = buildModel(e, id, paint));
         holder.add(model.g); s.wheels = model.wheels; applyGear();
         const sp = SPECS[id]; glow.scale.set(sp.W + 1.5, 1, sp.L + 1.7); shadow.scale.set(sp.W + 0.5, 1, sp.L + 0.6);
+        const rear = sp.wb / 2 + sp.rearOH; pipe.position.set(sp.W * 0.28, 0.27, rear - 0.04); flame.position.set(sp.W * 0.28, 0.27, rear + 0.16);
       },
       setPaint(c) { paint.uniforms.uColor.value.set(c); },
       setGlow(c) {
@@ -515,6 +522,13 @@ export function buildCars() {
       setOpen(a) { if (Math.abs(a - gear.open) > 1e-4) { gear.open = a; applyGear(); } },
       // the sub wall textures (canvases redrawn by the trunk code)
       setWall(map, emap) { if (!wallMat) wallMat = P.mat(e, { map, emap, emBoost: 2.6 }); else { wallMat.uniforms.map.value = map; wallMat.uniforms.emap.value = emap; } applyGear(); },
+      // backfire flame, k 0..1 (0 = out); it flickers on its own
+      flame(k) {
+        flame.visible = k > 0.03; if (!flame.visible) return;
+        const f = k * (0.75 + Math.random() * 0.5);
+        fBlue.scale.setScalar(1.6 * f + 0.15); fOrange.scale.setScalar(1.35 * f + 0.1); fCore.scale.setScalar(0.42 * f + 0.04);
+        fCore.position.set(0, 0.05, 0.1 * f); fOrange.position.set(0, 0.2 * f, 0.18 * f); fBlue.position.set(0, 0.3 * f, 0.26 * f); fBlue.material.opacity = 0.45 * Math.min(1, k * 1.5);
+      },
       smoke(t) { const gg = model?.ref.gear.gen; if (gg?.visible) { const sm = gg.userData.smoke, k = (t * 1.3) % 1; sm.position.y = gg.userData.y0 + k * 0.8; sm.material.opacity = 0.55 * (1 - k); sm.scale.setScalar(0.5 + k * 1.2); } },
       sync() { root.updateMatrixWorld(); light.pos.set(0, 0.12, 0).applyMatrix4(root.matrixWorld); },
     };

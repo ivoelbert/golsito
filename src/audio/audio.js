@@ -126,7 +126,8 @@ export class AudioSys {
     return out;
   }
   bass() { if (!this.ctx) return 0; this.analyser.getByteFrequencyData(this.freq); let s = 0; for (let i = 1; i < 6; i++) s += this.freq[i]; return s / (5 * 255); }
-  engine(rpm, throttle, on = true, gear = 1) { if (this.ctx) this.eng.update(rpm, throttle, on, gear); }
+  engine(rpm, throttle, on = true, gear = 1, rev) { if (this.ctx) this.eng.update(rpm, throttle, on, gear, rev); }
+  bang(k) { if (this.ctx) this.eng.bang(k); } // a corte: the exhaust bangs (k 0..1)
   skid(amount) { if (this.ctx) this.skidG.gain.setTargetAtTime(Math.min(0.3, Math.max(0, amount - 3) * 0.04), this.ctx.currentTime, 0.05); }
   crash(power) {
     if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime, p = Math.min(1, power / 14);
