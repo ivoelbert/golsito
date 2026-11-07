@@ -9,19 +9,21 @@ const T = THREE;
 
 export function buildRoads(ctx) {
   const { e, A, col, chunk, lamp } = ctx, TX = A.TX, cm = (k, o) => A.cm(e, k, o), rnd = A.rng(99);
-  const tex = makeTextures(A);
+  const day = !!ctx.day, tex = makeTextures(A, day); // day: arc 2's sun-bleached palette
   const mats = {
-    road4: cm('r_road4', { map: TX.road, po: 2 }),
+    road4: cm('r_road4', { map: day ? tex.road4 : TX.road, po: 2 }),
     avenue: cm('r_avenue', { map: tex.carriage, po: 2 }),
     street: cm('r_street', { map: tex.street, po: 2 }),
     cobble: cm('r_cobble', { map: tex.cobble, po: 2 }),
     hill: cm('r_hill', { map: tex.lane2, po: 2 }),
     shoulder: cm('r_shoulder', { map: tex.gravel, po: 2 }),
-    patch: cm('r_patch', { map: TX.asphalt, po: 1 }),
-    zebra: cm('r_zebra', { map: TX.zebra, additive: true, po: 3 }),
+    dirt: cm('r_dirt', { map: tex.dirt, po: 2 }),
+    pier: cm('r_pier', { map: tex.planks, po: 2 }),
+    patch: cm('r_patch', { map: day ? tex.asphalt : TX.asphalt, po: 1 }),
+    zebra: day ? cm('r_zebra', { map: tex.zebra, alphaTest: 0.5, po: 3 }) : cm('r_zebra', { map: TX.zebra, additive: true, po: 3 }), // (day: painted, not glowing)
     median: cm('r_median', { map: tex.grass, po: 2 }),
-    curb: cm('curb', { color: 0x8a7a90 }),
-    rail: cm('rail', { color: 0xb8b4c4, emissive: 0x1a1420 }), post: cm('post', { color: 0x4a4458 }),
+    curb: cm('curb', { color: day ? 0xc8c2b8 : 0x8a7a90 }),
+    rail: cm('rail', { color: 0xb8b4c4, emissive: day ? 0x000000 : 0x1a1420 }), post: cm('post', { color: day ? 0x8a8680 : 0x4a4458 }),
   };
   const lightPos = []; // for traffic lights
 
@@ -80,9 +82,11 @@ export function buildRoads(ctx) {
       } else if (r.kind === 'hill') {
         ribbon(r, s0, s1, -h, h, mats.hill); ribbon(r, s0, s1, -h - 1.8, -h, mats.shoulder, { lift: 0.05 }); ribbon(r, s0, s1, h, h + 1.8, mats.shoulder, { lift: 0.05 });
       } else if (r.kind === 'narrow') ribbon(r, s0, s1, -h, h, mats.cobble, { uR: r.K.w / 3, vScale: 3 });
+      else if (r.kind === 'dirt') ribbon(r, s0, s1, -h, h, mats.dirt, { uR: r.K.w / 4, vScale: 4 });
+      else if (r.kind === 'pier') ribbon(r, s0, s1, -h, h, mats.pier, { uR: r.K.w / 3, vScale: 3, lift: 0.02 });
       else ribbon(r, s0, s1, -h, h, r.kind === 'street' ? mats.street : mats.road4);
       // crosswalks just outside each junction (city streets only)
-      if (r.kind !== 'hill' && r.kind !== 'narrow') for (const [ss, dir] of [[s0, 1], [s1, -1]]) {
+      if (r.kind !== 'hill' && r.kind !== 'narrow' && r.kind !== 'dirt' && r.kind !== 'pier') for (const [ss, dir] of [[s0, 1], [s1, -1]]) {
         if (ss < 1 || ss > r.len - 1) continue;
         const zw = { uR: Math.round(r.half) / 4, lift: 0.075, vScale: 100 };
         if (r.kind === 'avenue') { ribbon(r, ss + dir * 0.6, ss + dir * 4.2, K.median / 2, h, mats.zebra, zw); ribbon(r, ss + dir * 0.6, ss + dir * 4.2, -h, -K.median / 2, mats.zebra, zw); }
@@ -91,6 +95,7 @@ export function buildRoads(ctx) {
     }
     // lamps
     const every = K.lamps === 'median' ? 30 : K.lamps === 'one' ? 40 : 34;
+    if (K.lamps === 'none') continue;
     let side = 1;
     for (let q = 14; q < r.len - 8; q += every) {
       if (inGap(gaps, q, 8)) continue;
@@ -183,25 +188,35 @@ export function buildRoads(ctx) {
   }
   // dead ends get a turnaround circle (unless they end inside a lot that already has pavement)
   for (const r of roads) for (const s of r.deadEnds || []) {
-    const p = roadPoint(r, s); if (ctx.hasLot && ctx.hasLot(p.x, p.z)) continue;
+    const p = roadPoint(r, s); if ((ctx.hasLot && ctx.hasLot(p.x, p.z)) || r.kind === 'pier' || r.kind === 'dirt') continue;
     const poly = []; for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; poly.push([p.x + Math.cos(a) * (r.half + 5), p.z + Math.sin(a) * (r.half + 5)]); }
     patch(poly);
   }
   return { lightPos };
 }
 
-function makeTextures(A) {
+function makeTextures(A, day = false) {
   const P = PS1, r = A.rng(5), noise = (g, w, h, cols, amt) => { for (let i = 0; i < w * h * amt; i++) { g.fillStyle = A.pick(r, cols); g.fillRect((r() * w) | 0, (r() * h) | 0, 1, 1); } };
-  const asphalt = (g, w, h) => { g.fillStyle = '#221b2c'; g.fillRect(0, 0, w, h); noise(g, w, h, ['#1a1523', '#2b2337', '#3d3150'], 0.5); };
+  // night: purple-black wet asphalt · day: sun-bleached gray
+  const asphalt = day ? (g, w, h) => { g.fillStyle = '#56545a'; g.fillRect(0, 0, w, h); noise(g, w, h, ['#4a484e', '#605e64', '#6c6a6e', '#525056'], 0.5); }
+    : (g, w, h) => { g.fillStyle = '#221b2c'; g.fillRect(0, 0, w, h); noise(g, w, h, ['#1a1523', '#2b2337', '#3d3150'], 0.5); };
+  const W = day ? '#ecebe6' : '#d8d2c8', Y = day ? '#f0c23a' : '#e6b23a';
   return {
+    road4: P.tex(A.cv(64, 64, (g) => { asphalt(g, 64, 64); g.fillStyle = W; g.fillRect(2, 0, 1, 64); g.fillRect(61, 0, 1, 64); g.fillRect(17, 0, 1, 30); g.fillRect(46, 0, 1, 30); g.fillStyle = Y; g.fillRect(30, 0, 1, 64); g.fillRect(33, 0, 1, 64); })),
+    asphalt: P.tex(A.cv(64, 64, (g) => asphalt(g, 64, 64))),
+    zebra: P.tex(A.cv(64, 16, (g) => { g.clearRect(0, 0, 64, 16); for (let x = 2; x < 64; x += 8) { g.fillStyle = '#e8e6e0'; g.fillRect(x, 0, 4, 16); } g.clearRect(5, 3, 1, 1); g.clearRect(30, 9, 1, 1); })),
+    dirt: P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#a88a62'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#9a7c56', '#b8986c', '#8a7050', '#c4a878'], 0.6); })),
+    planks: P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#8a6a4a'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#7a5c40', '#9a7856', '#846446'], 0.4); g.fillStyle = '#4a3828'; for (let x = 0; x < 32; x += 4) g.fillRect(x, 0, 1, 32); })),
     carriage: P.tex(A.cv(32, 64, (g) => { asphalt(g, 32, 64); g.fillStyle = '#e6b23a'; g.fillRect(1, 0, 1, 64); g.fillStyle = '#d8d2c8'; g.fillRect(30, 0, 1, 64); g.fillRect(11, 0, 1, 30); g.fillRect(21, 0, 1, 30); })),
-    street: P.tex(A.cv(48, 64, (g) => { asphalt(g, 48, 64); g.fillStyle = '#d8d2c8'; g.fillRect(9, 0, 1, 64); g.fillRect(38, 0, 1, 64); g.fillRect(23, 0, 2, 32); })),
-    lane2: P.tex(A.cv(32, 64, (g) => { asphalt(g, 32, 64); g.fillStyle = '#d8d2c8'; g.fillRect(1, 0, 1, 64); g.fillRect(30, 0, 1, 64); g.fillStyle = '#e6b23a'; g.fillRect(15, 0, 2, 34); })),
-    cobble: P.tex(A.cv(32, 32, (g) => {
+    street: P.tex(A.cv(48, 64, (g) => { asphalt(g, 48, 64); g.fillStyle = W; g.fillRect(9, 0, 1, 64); g.fillRect(38, 0, 1, 64); g.fillStyle = day ? Y : W; g.fillRect(23, 0, 2, 32); })),
+    lane2: P.tex(A.cv(32, 64, (g) => { asphalt(g, 32, 64); g.fillStyle = W; g.fillRect(1, 0, 1, 64); g.fillRect(30, 0, 1, 64); g.fillStyle = Y; g.fillRect(15, 0, 2, 34); })),
+    cobble: day ? P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#9a968e'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#8e8a82', '#a6a29a', '#86827a'], 0.4); g.fillStyle = '#6e6a64'; g.fillRect(0, 0, 32, 1); g.fillRect(15, 0, 1, 32); })) : P.tex(A.cv(32, 32, (g) => {
       g.fillStyle = '#2a2230'; g.fillRect(0, 0, 32, 32);
       for (let y = 0; y < 32; y += 6) for (let x = (y / 6) % 2 ? -4 : 0; x < 32; x += 8) { g.fillStyle = A.pick(r, ['#4a3e48', '#544652', '#3e3440', '#5a4c50']); g.fillRect(x + 1, y + 1, 6, 4); }
     })),
-    gravel: P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#4a4048'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#3a3238', '#5a5058', '#6a5a50'], 0.6); })),
-    grass: P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#3a5236'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#2e4430', '#46603e', '#334a34', '#5a5040'], 0.7); })),
+    gravel: day ? P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#a4927a'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#948268', '#b4a288', '#8a7a64'], 0.6); }))
+      : P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#4a4048'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#3a3238', '#5a5058', '#6a5a50'], 0.6); })),
+    grass: day ? P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#5e8e40'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#527e36', '#6a9a4a', '#4e7a34', '#7a9a50'], 0.7); }))
+      : P.tex(A.cv(32, 32, (g) => { g.fillStyle = '#3a5236'; g.fillRect(0, 0, 32, 32); noise(g, 32, 32, ['#2e4430', '#46603e', '#334a34', '#5a5040'], 0.7); })),
   };
 }

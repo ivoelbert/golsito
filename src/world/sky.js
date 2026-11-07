@@ -89,3 +89,53 @@ export function makeFar(e, { seaY = 0, radius = 320 } = {}) {
     },
   };
 }
+
+/* ---------- arc 2: Santa Llanta in the afternoon ---------- */
+export const NOON = [[-1, '#a8c4d8'], [-0.02, '#d6e4ec'], [0.015, '#e8eef0'], [0.08, '#bcd8ee'], [0.3, '#7cb4e6'], [0.65, '#4a8ad6'], [1, '#3070c4']];
+let dayCloudTex = null;
+// sky, a high sun, a few fat white clouds, a hazy skyline far to the south-east, and the Pacific
+export function makeDaySky(e, { seaY = 0, radius = 320, sunDir = [-0.45, 0.78, 0.42] } = {}) {
+  const A = ASSETS, far = new T.Group();
+  far.add(skyDome(e, NOON, radius));
+  const sd = new T.Vector3(...sunDir).normalize();
+  const sun = new T.Mesh(new T.CircleGeometry(radius * 0.035, 18), PS1.mat(e, { color: 0xfffbe8, lit: false, fog: 0, boost: 1.6 }));
+  sun.position.copy(sd).multiplyScalar(radius * 0.93); sun.lookAt(0, 0, 0); sun.frustumCulled = false; far.add(sun);
+  const halo = A.halo(0xfff2c8, radius * 0.42, 0.6); halo.position.copy(sd).multiplyScalar(radius * 0.9); far.add(halo);
+  if (!dayCloudTex) dayCloudTex = PS1.tex(A.cv(128, 48, (g) => {
+    const r = A.rng(17);
+    for (let i = 0; i < 22; i++) {
+      const x = 14 + r() * 100, y = 16 + r() * 16, rr = 7 + r() * 13;
+      const gr = g.createRadialGradient(x, y - rr * 0.3, rr * 0.2, x, y, rr);
+      gr.addColorStop(0, 'rgba(255,255,255,0.98)'); gr.addColorStop(0.7, 'rgba(236,242,248,0.9)'); gr.addColorStop(1, 'rgba(220,232,244,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill();
+    }
+    g.fillStyle = 'rgba(200,214,230,0.35)'; g.fillRect(0, 34, 128, 14); // flat gray-ish bottoms
+  }), { clamp: true, smooth: true });
+  const cl = new T.Group(), r = A.rng(23);
+  for (let i = 0; i < 11; i++) {
+    const w = (90 + r() * 120) * (radius / 560);
+    const m = new T.Mesh(new T.PlaneGeometry(w, w * 0.38), PS1.mat(e, { map: dayCloudTex, lit: false, fog: 0, transparent: true, depthWrite: false, opacity: 0.8 + r() * 0.2 }));
+    const th = r() * Math.PI * 2, el = 0.06 + r() * 0.16;
+    m.position.set(Math.cos(th) * radius * 0.86, Math.sin(el) * radius * 0.86, Math.sin(th) * radius * 0.86);
+    m.lookAt(0, m.position.y, 0); m.renderOrder = -9; m.frustumCulled = false; cl.add(m);
+  }
+  far.add(cl);
+  // a hazy downtown far to the south-east (the big city down the coast)
+  const sky = new T.Group(), haze = PS1.mat(e, { color: 0x9aaec0, lit: false, fog: 0 });
+  for (let i = 0; i < 18; i++) {
+    const th = 0.55 + (r() - 0.5) * 0.32, d = radius * (0.8 + r() * 0.08), w = 6 + r() * 10, h = 14 + r() * 46;
+    const tw = new T.Mesh(new T.BoxGeometry(w, h, w), haze); tw.position.set(Math.cos(th) * d, h / 2 - 1, Math.sin(th) * d); sky.add(tw);
+  }
+  far.add(mergeStatic(sky));
+  const glints = PS1.tex(A.cv(64, 64, (g) => { const r = A.rng(5); g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64); for (let i = 0; i < 60; i++) { g.fillStyle = A.pick(r, ['#ffffff', '#d8f0ff', '#a8d8f0']); g.fillRect((r() * 64) | 0, (r() * 64) | 0, 2 + ((r() * 5) | 0), 1); } }));
+  const seaMat = PS1.mat(e, { color: 0x2f7cb4, emap: glints, emBoost: 0.35, po: 1 });
+  const sea = new T.Mesh(A.plane(2400, 2400, 16, 16, 12, 12), seaMat); sea.position.y = seaY - 0.15; sea.frustumCulled = false; far.add(sea);
+  return {
+    far, follow: 0, seaDrop: 0,
+    update(cam, t) {
+      const lift = Math.max(0, cam.position.y - 120, cam.position.y * this.follow);
+      far.position.set(cam.position.x, lift, cam.position.z); sea.position.y = seaY - 0.15 - lift - this.seaDrop; sky.visible = lift === 0;
+      seaMat.uniforms.uUvOff.value.set(t * 0.01 + cam.position.x / 12, -cam.position.z / 12);
+    },
+  };
+}

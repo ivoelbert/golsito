@@ -12,4 +12,4 @@ export const { coastX, baseHeight, districtAt, DISTRICT_NAMES, KINDS, ROADS, CON
 export const PLAZA = P.PLAZA ?? null, STRIP = P.STRIP ?? null, MIRADOR = P.MIRADOR ?? null, ALTO = P.ALTO ?? null, FARO = P.FARO ?? null, SHOP = P.SHOP ?? null;
 export const ramblaX = P.ramblaX ?? titleX;
 // arc 2's extras that shared code uses: the land streets follow (no river channel), ground not drawn (under the pier)
-export const roadBase = P.roadBase ?? P.baseHeight, hideGround = P.hideGround ?? null;
+export const roadBase = P.roadBase ?? P.baseHeight, hideGround = P.hideGround ?? null, FLATS = P.FLATS ?? [], stampBlend = P.stampBlend ?? null;

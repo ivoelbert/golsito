@@ -45,8 +45,10 @@ const noise = (x, z) => Math.sin(x * 0.009 + 0.4) * Math.cos(z * 0.011 - 1.1) * 
 
 // the pier: a deck on pilings, straight out from the boulevard (the ground under it isn't drawn: you see water and sand)
 export const PIER = { z: 0, x0: coastX(0) - 175, x1: coastRoadX(0) - 9, half: 6, deck: 4.2 };
-export const onPier = (x, z) => x > PIER.x0 - 1 && x < PIER.x1 && Math.abs(z - PIER.z) < PIER.half + 0.5;
-export const hideGround = (x, z) => x > PIER.x0 - 2 && x < PIER.x1 - 1 && Math.abs(z - PIER.z) < PIER.half + 1;
+PIER.plat = { x0: PIER.x0 - 2, x1: PIER.x0 + 50, z0: PIER.half - 0.5, z1: PIER.half + 42 }; // the platform at the end (south side): the Ferris wheel
+const inPlat = (x, z, m = 0) => x > PIER.plat.x0 - m && x < PIER.plat.x1 + m && z > PIER.plat.z0 - m && z < PIER.plat.z1 + m;
+export const onPier = (x, z) => (x > PIER.x0 - 1 && x < PIER.x1 && Math.abs(z - PIER.z) < PIER.half + 0.5) || inPlat(x, z);
+export const hideGround = (x, z) => (x > PIER.x0 - 2 && x < PIER.x1 - 1 && Math.abs(z - PIER.z) < PIER.half + 1) || inPlat(x, z, 1);
 
 // the land without the river: what streets follow (they cross the channel on embankments, with culverts under)
 export function roadBase(x, z) {
@@ -71,11 +73,14 @@ export function baseHeight(x, z) {
 /* ---------- districts ---------- */
 export const CENTRO = { x0: -10, x1: 175, z0: -175, z1: -40 };
 export const LOT = { x: 530, z: 190, w: 130, d: 90 };     // the car-show lot (flat asphalt)
+export const FLATS = [LOT];
+// streets cross the channel on embankments: no soft shoulder slope inside the channel (a culvert headwall stands there)
+export const stampBlend = (x, z) => riverDist(x, z) > CHANNEL.floor + CHANNEL.bank + 1;
 export function districtAt(x, z) {
   const d = x - coastX(z);
   if (onPier(x, z)) return 'pier';
   if (d < 0) return 'sea';
-  if (d < 82) return 'beach';
+  if (d < 92) return 'beach';                                          // sand right up to Paseo del Pacífico
   if (riverDist(x, z) < CHANNEL.floor + CHANNEL.bank + 2) return 'rio';
   if (x > 360 && z < 90) return 'oil';
   if (z < -262) return 'cerro';                                       // north of Av. del Sol: the dry golden hillside
@@ -100,7 +105,7 @@ export const KINDS = {
   narrow: { w: 7, lane: 1.9, tex: 'cobble', lamps: 'none', park: false, traffic: false },
   hill: { w: 9, lane: 2.2, tex: 'hill', lamps: 'one', park: false },
   dirt: { w: 7, lane: 1.8, tex: 'dirt', lamps: 'none', park: false, traffic: false, blend: 6 },
-  pier: { w: 12, lane: 2.5, tex: 'pier', lamps: 'both', park: false, traffic: false, blend: 0 },
+  pier: { w: 12, lane: 2.5, tex: 'pier', lamps: 'both', park: false, traffic: false, blend: 0, edge: 0 },
 };
 
 const spiral = (H, x0, z0, turns, dir, rEnd, wiggle = 0) => {
@@ -131,6 +136,9 @@ export const ROADS = [
   { name: 'Calle Sauce', kind: 'street', pts: [[W(-170), -170], [40, -170]] },
   { name: 'Calle Brisa', kind: 'street', pts: [[W(-90), -90], [40, -90]] },
   { name: 'Calle Limón', kind: 'street', pts: [[40, -110], [222, -110]] },
+  // across the river, east bank
+  { name: 'Calle Olivo', kind: 'street', pts: [[300, 0], [300, -250]] },
+  { name: 'Calle Higuera', kind: 'street', pts: [[245, -150], [360, -150]] },
   // El Barrio (south of the boulevard)
   { name: 'Calle Mural', kind: 'street', pts: [[-250, 0], [-250, 255]] },
   { name: 'Calle Gallo', kind: 'street', pts: [[-150, 0], [-150, 255]] },

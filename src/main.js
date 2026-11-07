@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { PS1 } from './engine/ps1.js';
 import { buildAssets } from './engine/assets.js';
 import { buildCars, CARS } from './engine/cars.js';
-import { buildCity, SPAWN } from './world/city.js';
+import { buildCity, SPAWN as SPAWN1 } from './world/city.js';
+import { buildCity2 } from './world/city2.js';
+import { ARC, SPAWN as SPAWN_PLAN } from './world/plan.js';
 import { heightAt, surface } from './world/terrain.js';
 import { ramblaX } from './world/plan.js';
 import { buildGarage, garageLayout } from './world/garage.js';
@@ -46,7 +48,8 @@ async function boot() {
   CARS.setPlate(profile?.plate || 'GO 808 LZ');
 
   const view = new PS1.View($('#game'));
-  const city = buildCity();
+  const city = ARC === 2 ? buildCity2() : buildCity(); // arc 2: Santa Llanta (?arc=2 for now)
+  const SPAWN = ARC === 2 ? SPAWN_PLAN : SPAWN1;
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 900);
   const world = { col: city.col, heightAt, surface };
   const player = CARS.slot(city.env, cfg); city.scene.add(player.root); city.env.fixed.push(player.light);
@@ -64,6 +67,7 @@ async function boot() {
   };
   const audio = new AudioSys(), radio = new Radio(audio);
   const hud = new HUD($('#hud'), city.shops.sites);
+  if (ARC === 2) hud.minutes = 15 * 60 + 20; // Santa Llanta: mid-afternoon
   const stereo = new Stereo($('#hud'), audio, radio, profile?.stereo || {}, (st) => save({ stereo: st }), () => toggleTrunk());
   let bounce = 0, dbShown = 0, flameK = 0;
   // R: hold it 3 s to go back to Ocean Drive (a tap does nothing, so hitting R instead of T is harmless).
@@ -128,6 +132,7 @@ async function boot() {
     onEnd: () => { run.beaten++; saveProg(); showEnding(); } });
   // what the line under the cash says: the next part to buy, then the mission, then the finale
   function refreshGoal() {
+    if (ARC === 2) { hud.setGoal({ html: 'SANTA LLANTA · <b>free roam</b> (arc 2 preview)' }); return; }
     if (!isLoudest(build)) { hud.setGoal(nextGoal(build)); hud.marks = []; return; }
     const left = city30.filter((g) => !fans.has(g.id));
     if (left.length) {
@@ -142,11 +147,11 @@ async function boot() {
     }
   }
   applyBuild();
-  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, player, camera, hud, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal, get flameK() { return flameK; }, set flameK(v) { flameK = v; } }; // dev console / headless tests
+  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, player, camera, view, hud, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal, get flameK() { return flameK; }, set flameK(v) { flameK = v; } }; // dev console / headless tests
   Input.init();
   $('#loading').remove();
 
-  const defCity = { scene: city.scene, camera, env: city.env, focus: new THREE.Vector3() };
+  const defCity = { scene: city.scene, camera, env: city.env, focus: new THREE.Vector3(), bloomThreshold: city.bloomThreshold, lift: city.lift };
   const defGarage = { scene: garage.scene, camera: garage.camera, env: garage.env, focus: garage.focus };
   let state = 'title', screen = null, modal = null, t = 0, last = performance.now();
 

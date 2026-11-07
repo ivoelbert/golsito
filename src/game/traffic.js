@@ -37,7 +37,7 @@ export class Traffic {
   constructor(city, count = 24) {
     this.cars = []; this.lights = city.lights || []; this.lightState = city.lightState; const e = city.env, rnd = ASSETS.rng(31337);
     for (const r of roads) r.stops = nodes.flatMap((n) => n.members.filter((m) => m.r === r).map((m) => ({ s: m.s, n }))).sort((a, b) => a.s - b.s);
-    const pool = roads.filter((r) => r.kind !== 'narrow' && r.len > 120);
+    const pool = roads.filter((r) => r.kind !== 'narrow' && r.K.traffic !== false && r.len > 120);
     for (let i = 0; i < count; i++) {
       const r = pool[i % pool.length], [color, taxi] = COLORS[i % COLORS.length];
       const g = lightSedan(e, color, taxi); city.scene.add(g);

@@ -145,7 +145,7 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     torsos.setColorAt(i, c.set(cl.shirt)); heads.setColorAt(i, c.set(cl.skin)); hairs.setColorAt(i, c.set(cl.hair));
     for (const s of [0, 1]) { legs.setColorAt(i * 2 + s, c.set(cl.pants)); arms.setColorAt(i * 2 + s, c.set(cl.sleeve ? cl.shirt : cl.skin)); }
   });
-  [legs, arms, torsos, heads, hairs].forEach((m) => (m.instanceColor.needsUpdate = true));
+  [legs, arms, torsos, heads, hairs].forEach((m) => { if (m.instanceColor) m.instanceColor.needsUpdate = true; }); // (none in a city with no crowds yet)
 
   // pose → matrices
   const M = new T.Matrix4(), B = new T.Matrix4(), TO = new T.Matrix4(), H = new T.Matrix4(), tmp = new T.Matrix4(), q = new T.Quaternion(), e3 = new T.Euler(), v = new T.Vector3(), one = new T.Vector3(1, 1, 1), sc = new T.Vector3();

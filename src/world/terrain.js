@@ -4,7 +4,7 @@
    3. streets are graded into the terrain: flat across, soft shoulders
    heightAt() drives both rendering and physics, so the car drives on exactly what you see. */
 import * as THREE from 'three';
-import { baseHeight, roadBase, districtAt, ROADS, CONNECTOR, KINDS, MAP, PLAZA, smooth } from './plan.js';
+import { baseHeight, roadBase, districtAt, ROADS, CONNECTOR, KINDS, MAP, PLAZA, FLATS, stampBlend, smooth } from './plan.js';
 
 export const CELL = 2;
 export const NX = Math.ceil((MAP.x1 - MAP.x0) / CELL) + 1, NZ = Math.ceil((MAP.z1 - MAP.z0) / CELL) + 1;
@@ -145,7 +145,7 @@ function connector() {
 function stamp() {
   const W = new Float32Array(NX * NZ), HS = new Float32Array(NX * NZ);
   for (const r of roads) {
-    const B = r.K.blend ?? (r.kind === 'hill' ? 14 : r.kind === 'narrow' ? 7 : 10), R = r.half + 1.5 + B, best = new Map();
+    const B = r.K.blend ?? (r.kind === 'hill' ? 14 : r.kind === 'narrow' ? 7 : 10), core = r.half + (r.K.edge ?? 1.5), R = core + B, best = new Map();
     for (let k = 0; k < r.pts.length - 1; k++) {
       const a = r.pts[k], b = r.pts[k + 1], sx = b.x - a.x, sz = b.z - a.z, L2 = sx * sx + sz * sz || 1;
       const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - R - MAP.x0) / CELL)), i1 = Math.min(NX - 1, Math.ceil((Math.max(a.x, b.x) + R - MAP.x0) / CELL));
@@ -158,12 +158,22 @@ function stamp() {
       }
     }
     for (const [id, [d, h]] of best) {
-      const w = d <= r.half + 1.5 ? 1 : 1 - smooth(r.half + 1.5, R, d);
+      if (d > core && stampBlend && !stampBlend(MAP.x0 + (id % NX) * CELL, MAP.z0 + Math.floor(id / NX) * CELL)) continue; // (arc 2: crossing the river channel, an embankment with a wall, not a slope)
+      const w = d <= core ? 1 : 1 - smooth(core, R, d);
       W[id] += w; HS[id] += w * h;
       const e = d - r.half; if (e < RD[id]) { RD[id] = e; RID[id] = r.id; }
     }
   }
   for (let k = 0; k < H.length; k++) if (W[k] > 0) H[k] += (HS[k] / W[k] - H[k]) * Math.min(1, W[k]);
+  // flat lots (arc 2's car-show lot): one level, soft edges, counted as pavement
+  for (const f of FLATS) {
+    const y = roadBase(f.x, f.z), B = 8;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const x = MAP.x0 + i * CELL, z = MAP.z0 + j * CELL, ex = Math.abs(x - f.x) - f.w / 2, ez = Math.abs(z - f.z) - f.d / 2, e = Math.max(ex, ez);
+      if (e > B) continue; const k = idx(i, j);
+      H[k] += (y - H[k]) * (1 - smooth(0, B, e)); if (e < 0) RD[k] = Math.min(RD[k], -1);
+    }
+  }
   // the plaza is one flat disc
   if (!PLAZA) return;
   const pr = PLAZA.r + 10;
