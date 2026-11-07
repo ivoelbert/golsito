@@ -375,3 +375,11 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 .ending .menu { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .end-name { color: var(--muted); font-size: 14px; }
 @media (max-width: 720px) { .end-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- the full map (M) ---------- */
+.mapscreen { display: grid; place-items: center; background: rgba(8, 4, 16, .86); pointer-events: auto; }
+.mv { display: grid; gap: 10px; justify-items: center; }
+.mv canvas { image-rendering: pixelated; border-radius: 8px; box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--pink), 0 20px 60px -10px #000; cursor: crosshair; }
+.mv-info { display: flex; gap: 18px; align-items: center; font-size: 14px; color: var(--muted); }
+.mv-info b { font-family: var(--f-hud); font-weight: 400; color: var(--pink); letter-spacing: .12em; }
+.mv-xy { font-family: var(--f-hud); color: var(--text); min-width: 360px; }

@@ -28,6 +28,7 @@ import { PARTS, newBuild, cleanBuild, power, grime, buy, canBuy, nextGoal, prese
 import { makeFinale } from './game/finale.js';
 import { fmtW, money } from './game/loud.js';
 import { openShop } from './ui/shop.js';
+import { openMapView } from './ui/mapview.js';
 import { drawWall } from './ui/trunk.js';
 
 const $ = (s) => document.querySelector(s);
@@ -315,6 +316,7 @@ async function boot() {
       if (resetT >= 0 && !Input.down('KeyR')) resetT = -1;
       else if (resetT >= 0 && (resetT += dt) >= RESET_HOLD) { resetT = -1; vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); unstick(); hud.toast('Back on Ocean Drive', 1.6); }
       if (Input.hit('Escape')) openPause();
+      if (Input.hit('KeyM')) { audio.horn(false); setModal(openMapView({ base: hud.map, vehicle, sites: hud.sites, marks: hud.marks, onClose: () => { setModal(null); Input.consume('KeyM', 'Escape'); } })); }
       if (DEBUG && Input.hit('KeyF')) toggleFree(true);
       if (Input.hit('KeyT')) toggleTrunk();
       // the trunk: driving off slams it shut; the hatch eases open / closed

@@ -50,6 +50,7 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | T | Open / close the trunk (parked; driving off slams it shut). Doubles the trunk's power |
 | Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |
+| M | Full map (hover for coordinates, click to copy them; M or Esc closes) |
 | C | Camera (chase / far / bumper) |
 | F | *(with `?debug`)* Free camera: WASD move, click + mouse (or arrows) look, E / Q up and down, Shift fast, F to go back |
 | B | *(with `?debug`)* Copy a debug report to the clipboard (repro links, car/camera state, render stats, recent errors). Paste it in chat |
