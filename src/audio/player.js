@@ -12,7 +12,7 @@ export class Mp3 {
     const buf = await this.a.ctx.decodeAudioData(await file.arrayBuffer());
     if (!buf.duration) throw new Error('empty');
     this.stop(); this.buf = buf; this.offset = 0; this.name = file.name.replace(/\.[^.]+$/, '');
-    const { level, bpm } = analyze(buf); this.level = Math.min(2, Math.max(0.05, TARGET / Math.max(level, 1e-4))); this.bpm = bpm;
+    const { level, bpm, beat0 } = analyze(buf); this.level = Math.min(2, Math.max(0.05, TARGET / Math.max(level, 1e-4))); this.bpm = bpm; this.beat0 = beat0;
   }
   // start (or resume where it left off), looping forever
   play() {
@@ -57,10 +57,14 @@ export function analyze(buf) {
     const w = Math.exp(-0.5 * (Math.log2((60 * fps) / l / 115) / 0.6) ** 2);
     if (acf(l) * w > best) { best = acf(l) * w; lag = l; }
   }
-  if (!lag || O.length < fps * 4) return { level, bpm: 100 };
+  if (!lag || O.length < fps * 4) return { level, bpm: 100, beat0: 0 };
   // one hop is ~2% of a beat, too coarse: refine with a comb over the next 8 beats (the error shrinks 8×)
   const at = (x) => { const i = Math.floor(x), f = x - i; return acf(i) * (1 - f) + acf(i + 1) * f; };
   let L = lag, top = -Infinity;
   for (let x = lag - 2.5; x <= lag + 2.5; x += 0.01) { let sc = 0; for (let k = 1; k <= 8 && (k * x + 1) < O.length; k++) sc += at(k * x); if (sc > top) { top = sc; L = x; } }
-  return { level, bpm: Math.round((600 * fps) / L) / 10 };
+  // where the beats fall (arc 2's shows need the phase, not just the tempo): the offset whose beat grid collects the most onsets
+  let ph = 0, phTop = -Infinity;
+  for (let p = 0; p < L; p += 0.5) { let sc = 0; for (let x = p; x < O.length - 1; x += L) { const i = Math.floor(x), f = x - i; sc += O[i] * (1 - f) + O[i + 1] * f; } if (sc > phTop) { phTop = sc; ph = p; } }
+  const period = (60 * 10) / Math.round((600 * fps) / L), beat0 = ((from + ph * hop) / sr) % period;
+  return { level, bpm: Math.round((600 * fps) / L) / 10, beat0 };
 }

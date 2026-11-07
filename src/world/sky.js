@@ -131,7 +131,7 @@ export function makeDaySky(e, { seaY = 0, radius = 320, sunDir = [-0.45, 0.78, 0
   const seaMat = PS1.mat(e, { color: 0x2f7cb4, emap: glints, emBoost: 0.35, po: 1 });
   const sea = new T.Mesh(A.plane(2400, 2400, 16, 16, 12, 12), seaMat); sea.position.y = seaY - 0.15; sea.frustumCulled = false; far.add(sea);
   return {
-    far, follow: 0, seaDrop: 0,
+    far, follow: 0, seaDrop: 0, clouds: cl, sea, // (arc 2's finale fades the clouds and swaps the sea for a planet)
     update(cam, t) {
       const lift = Math.max(0, cam.position.y - 120, cam.position.y * this.follow);
       far.position.set(cam.position.x, lift, cam.position.z); sea.position.y = seaY - 0.15 - lift - this.seaDrop; sky.visible = lift === 0;

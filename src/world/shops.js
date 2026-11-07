@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { roads, roadPoint, heightAt } from './terrain.js';
 import { SHOPS } from '../game/parts.js';
+import { SHOPS2 } from '../game/hydro.js';
 
 const T = THREE;
 // road + a point near where the shop should be + a point on the side of the road it should face away from
@@ -13,11 +14,18 @@ export const SITES = [
   { id: 'rayo', road: 'Av. del Puerto', near: [-78, -320], toward: [-78, -400] },
   { id: 'pirata', road: 'Calle Grúa', near: [-200, -428], toward: [-260, -428], style: 'container' },
 ];
+// arc 2 (Santa Llanta): the hydraulics shop next to where you start, batteries in Centro, chrome by the park, the sketchy one in the oil field
+export const SITES2 = [
+  { id: 'brinco', road: 'Bulevar Bajito', near: [-196, 0], toward: [-196, -40], wall: '#7a2a24' },
+  { id: 'pilas', road: 'Av. Central', near: [40, 62], toward: [80, 62], wall: '#6a5a1e' },
+  { id: 'cromo', road: 'Av. Paloma', near: [-150, 255], toward: [-150, 290], wall: '#4a2a6a' },
+  { id: 'orbita', road: 'Camino de los Pozos', near: [600, -310], toward: [600, -360], style: 'container' },
+];
 const PAD_R = 3.4, FORE = 11; // pad radius (m), forecourt depth (m) between the road edge and the shop front
 
 // where each shop sits (pure math, so buildings.js can keep the lots free before anything is built)
-export function shopFrames() {
-  return SITES.map((S) => {
+export function shopFrames(sites = SITES, shops = SHOPS) {
+  return sites.map((S) => {
     const r = roads.find((x) => x.name === S.road);
     let best = 0, bd = Infinity;
     for (let s = 0; s <= r.len; s += 1) { const p = roadPoint(r, s), d = Math.hypot(p.x - S.near[0], p.z - S.near[1]); if (d < bd) { bd = d; best = s; } }
@@ -26,7 +34,7 @@ export function shopFrames() {
     const ex = p.x + nx * r.half, ez = p.z + nz * r.half;                // road edge
     const fx = ex + nx * FORE, fz = ez + nz * FORE;                     // shop front (facade) center
     const px = ex + nx * 5.2, pz = ez + nz * 5.2;                       // the pad
-    return { ...S, shop: SHOPS[S.id], nx, nz, tx, tz, ex, ez, fx, fz, px, pz, py: heightAt(px, pz), lot: [ex + nx * 12, ez + nz * 12, 19] };
+    return { ...S, shop: shops[S.id], nx, nz, tx, tz, ex, ez, fx, fz, px, pz, py: heightAt(px, pz), lot: [ex + nx * 12, ez + nz * 12, 19] };
   });
 }
 
@@ -63,7 +71,7 @@ export function buildShops(ctx, frames = shopFrames()) {
       const tarp = new T.Mesh(A.tint(new T.BoxGeometry(W + 1.2, 0.12, 3.2).translate(0, 3.1, 1.2), '#3a6ab0'), A.plainMat(e)); tarp.rotation.x = -0.12; g.add(tarp);
       for (const s of [-1, 1]) { const pole = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 3), cm('lampPole', { color: 0x2a2630 })); pole.position.set(s * (W / 2 + 0.4), 1.5, 2.6); g.add(pole); }
     } else {
-      const wm = A.plainMat(e), wall = { woofer: '#2a3c66', chapa: '#6a2a52', rayo: '#5a5226' }[F.id];
+      const wm = A.plainMat(e), wall = F.wall || { woofer: '#2a3c66', chapa: '#6a2a52', rayo: '#5a5226' }[F.id];
       const main = new T.Mesh(A.tint(A.boxGeo(W, H, D, 12), wall), [wm, wm, cm('roof', { color: 0x2a2236 }), cm('roof', { color: 0x2a2236 }), wm, wm]);
       // a backlit box sign on the roof so you can spot the shop from down the street
       const box = new T.Mesh(A.tint(new T.BoxGeometry(W * 0.8, 2.2, 0.5), '#16121c'), A.plainMat(e)); box.position.set(0, H + 1.5, -1.2); g.add(box);

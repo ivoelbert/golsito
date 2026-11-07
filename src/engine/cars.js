@@ -501,13 +501,33 @@ export function buildCars() {
       ref.ex.scale.set(gear.pipe ? 1.45 : 1, gear.pipe ? 1.5 : 1, gear.pipe ? 1.45 : 1);
       root.updateMatrixWorld(true); flame.position.copy(tilt.worldToLocal(ref.ex.localToWorld(new T.Vector3(0, 0.2, 0))));
     };
+    const style = { rims: false, candy: false, chrome: false };
+    let wireTex = null, under = null;
+    const applyStyle = () => {
+      if (!model) return; const G = model.ref.gear;
+      if (style.rims && !G.wire) {
+        if (!wireTex) wireTex = P.tex(A.cv(64, 64, (g) => {
+          g.clearRect(0, 0, 64, 64); g.fillStyle = '#f4f2ec'; g.beginPath(); g.arc(32, 32, 31, 0, 7); g.fill();             // whitewall
+          g.fillStyle = '#17151b'; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.fill();
+          g.fillStyle = '#d8a830'; g.beginPath(); g.arc(32, 32, 21, 0, 7); g.fill();                                     // the gold lip
+          g.strokeStyle = '#fff0b0'; g.lineWidth = 0.7; for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2, b = a + 0.5; g.beginPath(); g.moveTo(32 + Math.cos(a) * 4, 32 + Math.sin(a) * 4); g.lineTo(32 + Math.cos(b) * 20, 32 + Math.sin(b) * 20); g.stroke(); }
+          g.fillStyle = '#f2c440'; g.beginPath(); g.arc(32, 32, 5, 0, 7); g.fill(); g.fillStyle = '#8a6a1a'; for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; g.fillRect(32 + Math.cos(a) * 6 - 1, 32 + Math.sin(a) * 6 - 1, 3, 3); } // knock-off
+        }), { clamp: true });
+        const m = P.mat(e, { map: wireTex, alphaTest: 0.5, envMap: ENV, envAmt: 0.6, spec: 1 });
+        G.wire = model.wheels.map((wg) => { const sgn = Math.sign(wg.position.z) || 1, R = model.R, d = new T.Mesh(new T.CircleGeometry(R * 1.0, 20), m); d.position.z = sgn * 0.11; if (sgn < 0) d.rotation.y = Math.PI; wg.add(d); return d; });
+      }
+      if (G.wire) G.wire.forEach((d) => (d.visible = style.rims));
+      paint.uniforms.uEnvAmt.value = style.candy ? 0.95 : 0.42; paint.uniforms.uSpec.value = style.candy ? 1.2 : 0.7;
+      if (style.chrome && !under) { under = new T.Mesh(new T.BoxGeometry(1.2, 0.06, 3.0), P.mat(e, { color: 0xe8e8f0, envMap: ENV, envAmt: 1, spec: 1 })); under.position.y = 0.2; tilt.add(under); }
+      if (under) under.visible = style.chrome;
+    };
     const s = {
       root, tilt, light, glow, wheels: [], id: null,
       setModel(id) {
         if (model) holder.remove(model.g);
         const key = id + '|' + plate; s.id = id;
         model = cache[key] || (cache[key] = buildModel(e, id, paint));
-        holder.add(model.g); s.wheels = model.wheels; applyGear();
+        holder.add(model.g); s.wheels = model.wheels; applyGear(); applyStyle();
         const sp = SPECS[id]; glow.scale.set(sp.W + 1.5, 1, sp.L + 1.7); shadow.scale.set(sp.W + 0.5, 1, sp.L + 0.6);
       },
       setPaint(c) { paint.uniforms.uColor.value.set(c); },
@@ -533,6 +553,8 @@ export function buildCars() {
       },
       smoke(t) { const gg = model?.ref.gear.gen; if (gg?.visible) { const sm = gg.userData.smoke, k = (t * 1.3) % 1; sm.position.y = gg.userData.y0 + k * 0.8; sm.material.opacity = 0.55 * (1 - k); sm.scale.setScalar(0.5 + k * 1.2); } },
       sync() { root.updateMatrixWorld(); light.pos.set(0, 0.12, 0).applyMatrix4(root.matrixWorld); },
+      // arc 2's style parts: gold wire wheels with whitewalls, candy paint (deep gloss), a chrome undercarriage
+      setStyle(o) { Object.assign(style, o); applyStyle(); },
     };
     s.setModel(cfg.model); s.setGlow(cfg.glow);
     return s;

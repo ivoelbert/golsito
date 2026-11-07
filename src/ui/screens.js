@@ -148,17 +148,18 @@ export function garage({ cfg, onChange, onDone, onDrag, doneLabel = 'Hit the str
   return s;
 }
 
-export function pause({ diffName, volume, debug, onResume, onGarage, onTrunk, onDifficulty, onControls, onFree, onTitle, onVolume }) {
+export function pause({ diffName, volume, debug, onResume, onGarage, onTrunk, onDifficulty, onControls, onFree, onTitle, onVolume, chapter }) {
   const s = mount(`
     <div class="card small">
       <h2>Paused</h2>
       <div class="menu">
         <button id="p-res">Resume</button>
-        <button id="p-trunk">Trunk layout</button>
+        ${onTrunk ? '<button id="p-trunk">Trunk layout</button>' : ''}
         <button id="p-gar">Garage (car &amp; paint)</button>
         <button id="p-diff">Difficulty: <b>${diffName}</b></button>
         ${debug ? '<button id="p-free">Free camera</button>' : ''}
         <button id="p-ctl">Controls</button>
+        ${chapter ? `<button id="p-chap">${esc(chapter.label)}</button>` : ''}
         <button id="p-title">Quit to title</button>
       </div>
       <label class="h2" for="p-vol">Volume</label>
@@ -166,7 +167,8 @@ export function pause({ diffName, volume, debug, onResume, onGarage, onTrunk, on
     </div>`, 'pause');
   s.q('#p-res').addEventListener('click', onResume);
   s.q('#p-gar').addEventListener('click', onGarage);
-  s.q('#p-trunk').addEventListener('click', onTrunk);
+  s.q('#p-trunk')?.addEventListener('click', onTrunk);
+  s.q('#p-chap')?.addEventListener('click', () => chapter.go());
   s.q('#p-diff').addEventListener('click', () => { s.q('#p-diff b').textContent = onDifficulty(); });
   s.q('#p-ctl').addEventListener('click', onControls);
   s.q('#p-free')?.addEventListener('click', onFree);
@@ -178,7 +180,8 @@ export function pause({ diffName, volume, debug, onResume, onGarage, onTrunk, on
   return s;
 }
 
-export function controls({ name, debug, onClose }) {
+export function controls({ name, debug, onClose, arc2 }) {
+  if (arc2) return controls2({ debug, onClose });
   const k = (keys, what) => `<div class="k"><span>${keys.map((x) => `<kbd>${x}</kbd>`).join('')}</span><em>${what}</em></div>`;
   const s = mount(`
     <div class="card small">
@@ -198,19 +201,61 @@ export function controls({ name, debug, onClose }) {
 }
 
 // the end: after the earth dances
-export function ending({ name, plate, car, stats, onKeep, onTitle }) {
+export function ending({ name, plate, car, stats, onKeep, onTitle, onNext, kicker, headline, sub }) {
   const s = mount(`
     <div class="end-wrap">
-      <div class="kick">FM Bolinha 97.3 · Breaking news</div>
-      <div class="logo end">You made the earth dance</div>
-      <p class="end-sub">Seismologists measured a <b>9.7 on the bass scale</b>. The epicenter: a ${esc(car)} with plate <b>${esc(plate)}</b>, parked under the antenna with the trunk open.</p>
+      <div class="kick">${esc(kicker || 'FM Bolinha 97.3 · Breaking news')}</div>
+      <div class="logo end">${esc(headline || 'You made the earth dance')}</div>
+      <p class="end-sub">${sub || `Seismologists measured a <b>9.7 on the bass scale</b>. The epicenter: a ${esc(car)} with plate <b>${esc(plate)}</b>, parked under the antenna with the trunk open.`}</p>
       <div class="end-stats">${stats.map(([k, v]) => `<div><em>${esc(k)}</em><b>${esc(v)}</b></div>`).join('')}</div>
-      <div class="menu"><button id="e-keep" class="primary">Keep cruising ↵</button><button id="e-title">Quit to title</button></div>
+      <div class="menu">${onNext ? `<button id="e-next" class="primary">${esc(onNext.label)}</button>` : ''}<button id="e-keep" ${onNext ? '' : 'class="primary"'}>Keep cruising ↵</button><button id="e-title">Quit to title</button></div>
       <div class="end-name">Thanks for playing, ${esc(name || 'driver')}.</div>
     </div>`, 'ending');
   s.q('#e-keep').addEventListener('click', onKeep);
   s.q('#e-title').addEventListener('click', onTitle);
+  s.q('#e-next')?.addEventListener('click', () => onNext.go());
   menuNav(s, '.menu button');
-  setTimeout(() => s.q('#e-keep').focus(), 1200);
+  setTimeout(() => (s.q('#e-next') || s.q('#e-keep')).focus(), 1200);
+  return s;
+}
+
+/* ---------- chapter 2: Santa Llanta ---------- */
+// the story card when you roll into town, then how the switches work
+export function intro2({ car, plate, cash, onGo }) {
+  const s = mount(`
+    <div class="card intro2">
+      <div class="kick">Chapter 2</div>
+      <div class="logo end">Santa Llanta</div>
+      <p class="p">After the earthquake the neon coast was rubble and the FM Bolinha antenna was somewhere in the sea. You sold the subs, the amps, the roof horns, the generator, even the trunk build, to pay for gas to the other coast.</p>
+      <p class="p">Two days later your ${esc(car)} (<b>${esc(plate)}</b>) rolls into <b class="yl">Santa Llanta</b>: sun, palms, and a whole town that loves one thing. Not bass. <b class="pk">Cars that dance.</b></p>
+      <p class="p">You have <b class="lime">${esc(cash)}</b>. Just enough for a 2-pump kit at <b style="color:#ff5a4a">Hidráulica El Brinco</b>, right here on Bulevar Bajito.</p>
+      <div class="keys">
+        <div class="k"><span><kbd>X</kbd></span><em>Stopped: the switch box. Arrows / WASD hit the pumps (hold for a pose), Space hops (hopper kit)</em></div>
+        <div class="k"><span><kbd>X</kbd></span><em>Next to a crowd: start their show. Hit the switches as the arrows reach the circle, on the beat</em></div>
+        <div class="k"><span><kbd>M</kbd></span><em>Map · the crowds' cards say which moves and what score they want</em></div>
+      </div>
+      <button id="i-go" class="primary">Let's go ↵</button>
+    </div>`, 'controls');
+  s.q('#i-go').addEventListener('click', onGo);
+  s.onKey((e) => { if (e.code === 'Enter') { e.preventDefault(); onGo(); } });
+  setTimeout(() => s.q('#i-go').focus(), 30);
+  return s;
+}
+function controls2({ debug, onClose }) {
+  const k = (keys, what) => `<div class="k"><span>${keys.map((x) => `<kbd>${x}</kbd>`).join('')}</span><em>${what}</em></div>`;
+  const s = mount(`
+    <div class="card small">
+      <h2>Controls · Santa Llanta</h2>
+      <div class="keys">
+        ${k(['W', '↑'], 'Gas')}${k(['S', '↓'], 'Brake / reverse')}${k(['A', 'D'], 'Steer')}${k(['Space'], 'Handbrake (drift)')}
+        ${k(['X'], 'Stopped: the switch box (X again to drive)')}${k(['↑', '↓', '←', '→'], 'Switch box: front / back / left / right (hold for a pose)')}${k(['Space'], 'Switch box: hop (hopper kit)')}
+        ${k(['X'], 'Next to a crowd: start their show')}${k(['Q', 'E'], 'Radio preset')}${k(['T'], 'Show off the trunk (parked)')}${k(['Enter'], 'Enter a shop (on its pad)')}${k(['H'], 'Horn')}${k(['M'], 'Map')}${k(['C'], 'Camera')}${debug ? k(['F'], 'Free camera') : ''}${k(['R'], 'Hold: back to Bulevar Bajito')}${k(['Esc'], 'Pause (or stop a show)')}
+      </div>
+      <p class="p">A show is a bar of arrows sliding to a circle on the beat of the music: hit the matching switch as each one gets there (arrows or WASD, Space for ●). Every hit scores, times your <b class="yl">FLOW</b> (batteries and style). Beat the crowd's score and they pay; fall short and they boo (try again anytime). Mashing costs points.</p>
+      <button id="c-ok" class="primary">Let's go ↵</button>
+    </div>`, 'controls');
+  s.q('#c-ok').addEventListener('click', onClose);
+  s.onKey((e) => { if (e.code === 'Enter' || e.code === 'Escape') { e.preventDefault(); onClose(); } });
+  setTimeout(() => s.q('#c-ok').focus(), 30);
   return s;
 }

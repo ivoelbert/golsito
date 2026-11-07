@@ -13,6 +13,8 @@ import { buildRoads } from './roads.js';
 import { makeProps } from './props.js';
 import { Collider } from './city.js';
 import { buildBuildings2 } from './buildings2.js';
+import { buildShops, shopFrames, SITES2 } from './shops.js';
+import { SHOPS2 } from '../game/hydro.js';
 import { makeStreakBatch } from '../engine/streaks.js';
 
 const T = THREE;
@@ -243,13 +245,18 @@ export function buildCity2() {
     ban.position.set(LOT.x, y + 6, LOT.z - LOT.d / 2 - 1); chunk(LOT.x, LOT.z).g.add(ban);
     for (const sx of [-13, 13]) { const p = new T.Mesh(new T.BoxGeometry(0.4, 7.7, 0.4), white); p.position.set(LOT.x + sx, y + 3.85, LOT.z - LOT.d / 2 - 1); chunk(LOT.x, LOT.z).g.add(p); col.circle(LOT.x + sx, LOT.z - LOT.d / 2 - 1, 0.4); } }
 
+  /* ---------- the shops (their lots are kept free of buildings) ---------- */
+  const shopF = shopFrames(SITES2, SHOPS2); ctx.reserved = shopF.map((f) => f.lot);
+  const shops = buildShops(ctx, shopF); updaters.push((t) => shops.update(t));
+
   /* ---------- buildings ---------- */
   buildBuildings2(ctx, P);
 
   /* ---------- street life: palms, parked cars, trees in the park ---------- */
   for (const L of R.lightPos) P.trafficLights(L.x, L.z, L.wNS, L.wEW);
   const nearNode = (r, s, pad) => nodes.some((n) => n.members.some((m) => m.r === r && Math.abs(m.s - s) < m.clear + pad));
-  const palm = (x, z, h) => { if (roadAt(x, z).edge < 0.8) return; const pl = A.palm(e, h, (rnd() * 1e5) | 0); pl.position.set(x, heightAt(x, z), z); chunk(x, z).g.add(pl); col.circle(x, z, 0.35); };
+  const nearShop = (x, z, r = 13) => shopF.some((f) => Math.hypot(x - f.ex, z - f.ez) < r || Math.hypot(x - f.px, z - f.pz) < r);
+  const palm = (x, z, h) => { if (roadAt(x, z).edge < 0.8 || nearShop(x, z, 10)) return; const pl = A.palm(e, h, (rnd() * 1e5) | 0); pl.position.set(x, heightAt(x, z), z); chunk(x, z).g.add(pl); col.circle(x, z, 0.35); };
   const CANDY = [0x7a1a2a, 0x1a6a7a, 0xc8a040, 0xf0f0f0, 0x18161c, 0x6aa8d8, 0x3a2a6a, 0x2a6a3a, 0xd85a2a];
   for (const r of roads) {
     if (r.kind === 'boulevard') for (let s = 10; s < r.len - 6; s += 16) { if (nearNode(r, s, 3)) continue; const p = roadPoint(r, s); for (const sd of [1, -1]) palm(p.x - p.tz * (r.half + 2.2) * sd, p.z + p.tx * (r.half + 2.2) * sd, 19 + rnd() * 7); }
@@ -258,6 +265,7 @@ export function buildCity2() {
     if (r.kind === 'street') for (const side of [1, -1]) for (let s = 12; s < r.len - 10; s += 6.4 + rnd() * 3) {
       if (nearNode(r, s, 6) || rnd() < 0.45) continue;
       const p = roadPoint(r, s), x = p.x - p.tz * (r.half - 1.3) * side, z = p.z + p.tx * (r.half - 1.3) * side;
+      if (nearShop(x, z)) continue;
       P.parked(x, z, Math.atan2(-p.tx * side, -p.tz * side), CANDY[Math.floor(rnd() * CANDY.length)]);
     }
   }
@@ -285,7 +293,7 @@ export function buildCity2() {
   const batch = makeStreakBatch(e, A.TX.streak, []); scene.add(batch.mesh);
   return {
     scene, env: e, col, streaks, lights: R.lightPos, lightState: P.lightState, sky, buildings: [], kept: [], glowMats: [],
-    shops: { sites: [], at: () => null, update() {} },
+    shops,
     day: true, bloomThreshold: 0.97, lift: 0x000000,
     update(t, dt, camera) { sky.update(camera, t); for (const u of updaters) u(t, dt); batch.update(camera); },
   };

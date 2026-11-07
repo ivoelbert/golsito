@@ -142,7 +142,8 @@ export function buildBuildings2(ctx, P) {
   const free = (b) => placed.every((q) => b.x1 < q.x0 - 1 || b.x0 > q.x1 + 1 || b.z1 < q.z0 - 1 || b.z0 > q.z1 + 1);
   const offRoad = (x, z, m) => roadAt(x, z).edge > m;
   const nodeNear = (r, s, pad) => nodes.some((n) => n.members.some((m) => m.r === r && Math.abs(m.s - s) < m.clear + pad));
-  const ok = (x, z) => x > BOUNDS.x0 + 5 && x < BOUNDS.x1 - 5 && z > BOUNDS.z0 + 5 && z < BOUNDS.z1 - 5 && riverDist(x, z) > CHANNEL.floor + CHANNEL.bank + 5 && !onPier(x, z)
+  const reserved = ctx.reserved || []; // the shops' lots
+  const ok = (x, z) => reserved.every(([rx, rz, rr]) => Math.hypot(x - rx, z - rz) > rr) && x > BOUNDS.x0 + 5 && x < BOUNDS.x1 - 5 && z > BOUNDS.z0 + 5 && z < BOUNDS.z1 - 5 && riverDist(x, z) > CHANNEL.floor + CHANNEL.bank + 5 && !onPier(x, z)
     && !(Math.abs(x - LOT.x) < LOT.w / 2 + 8 && Math.abs(z - LOT.z) < LOT.d / 2 + 8) && !(Math.abs(x - SIGN.x) < 95 && Math.abs(z - SIGN.z) < 30) && Math.hypot(x - SUMMIT.x, z - SUMMIT.z) > SUMMIT.r + 40;
   // what goes along a road here: [builder, frontage width, depth, setback] or null
   function kindFor(r, x, z) {

@@ -30,6 +30,11 @@ npm run build    # production build in dist/
 | `?diff=hard` | Plays on a difficulty (`easy`, `normal`, `hard`) without touching your save |
 | `?mission=1` | Maxed-out car with half the city won over: the "make the whole city dance" mission |
 | `?finale=1` | Maxed-out car, every crowd won over, parked by the FM Bolinha crew with the trunk open and the knob all the way up. `?finale=go` starts the earthquake right away |
+| `?arc=2` | Plays chapter 2 (Santa Llanta) without touching your save's chapter (`?arc=1` for chapter 1) |
+| `?hyd=m5` | Chapter 2: the recommended lowrider gear at a milestone (`m1` 2-pump kit … `m6` hopper … `m9` everything incl. the Pistón Cohete) |
+| `?fans=all` | Chapter 2: every crowd already won over |
+| `?finale2=1` | Chapter 2: maxed car, every crowd won over, parked next to La Gran Exhibición's judges |
+| `?autoplay=1` | Chapter 2: shows play themselves (perfect hits), for testing |
 
 In dev, `window.__golsito` exposes `crowds`, `stereo`, `vehicle`, `hud`, `build`, `trunk`, `finale`, `fans`, `applyBuild()` and `refreshGoal()` for the console.
 
@@ -149,6 +154,29 @@ Code: `game/parts.js` (catalog, the power math, the grid, buying/selling, what t
 5. **The end screen**: power, crowds, cash earned, time on the street, difficulty. "Keep cruising" puts the city back up and drops you where you were. Turn it down and max it again for an encore.
 
 The collapse runs in the vertex shader. Buildings are merged into their own chunks with an `aBld` attribute (lowest point, center, seed) and a `USE_BLD` material variant (`engine/merge.js`, `PS1.variant`). `quake()` in `engine/ps1.js` uses the shared `uQuake` uniform (time, intensity, epicenter) to time each building's collapse from its distance to the epicenter. `game/finale.js` mirrors the same timing on the CPU for the dust and crash sounds, and flies the camera.
+
+## Chapter 2: Santa Llanta
+
+After the earthquake you sell the whole sound system for gas money and drive to the other coast. The arc 1 ending screen has a **Chapter 2** button (and once you've been there, the pause menu switches chapters). Santa Llanta is a sunny SoCal-style beach town where people love one thing: cars that **dance**. Chapter 2 keeps its own progress (`profile.arc2`); chapter 1's save is left alone.
+
+**The city** (`world/plan2.js`, `world/city2.js`, `world/buildings2.js`): a wide beach with Paseo del Pacífico behind it, El Muelle (the pier, with a Ferris wheel on its platform), Bulevar Bajito (the dead-straight cruising strip with super-tall palms), the Río Seco (a dry concrete flood channel you can drive down into), El Cerro with the giant SANTA LLANTA letters and a summit roundabout around La Llanta de Oro (a giant golden wire wheel, lowriders parked all around), stucco-house neighborhoods, a small Centro, the oil field with rocking pumpjacks, the industrial zone and the car-show lot. No dead ends: every street joins another at both ends; only the summit and the pier stop, and they're destinations.
+
+**Your car** (`game/hydro.js`, `game/hydraulics.js`). You start with $300, just enough for a 2-pump kit:
+
+| Shop | Where | Sells |
+|---|---|---|
+| **Hidráulica El Brinco** (red) | Bulevar Bajito, next to where you start | the kits: 2-pump (▲▼, $250), 4-pump (+◀▶, $900), hopper (+● hop, $2,800) |
+| **Pilas El Toque** (yellow) | Av. Central, Centro | battery racks: 4 / 6 / 8 / 12 batteries (FLOW ×1.5 / ×2.25 / ×3.5 / ×6) |
+| **Cromo y Candy** (violet) | Av. Paloma, by the park | gold wire wheels, candy paint, chrome undercarriage (FLOW ×1.25 / ×1.25 / ×1.4, and you see them on the car) |
+| **Talleres Órbita** (green) | the oil field | the Pistón Cohete ($15,000, FLOW ×1.5): opens the finale |
+
+The kit says which **moves** you have; batteries and style multiply your score (**FLOW**) and make the car jump higher. **X** while stopped opens the **switch box**: arrows / WASD kick the corners (tap to bounce, hold for a pose: nose up, three-wheel), Space hops with the hopper kit. The body is posed from the four corners while the wheels stay on the road.
+
+**Shows** (`game/rhythm.js`). Stop next to a crowd and press **X**: a GTA-style bar slides arrows toward a circle on the beat of whatever's playing (the radio's own sequencer clock, or your MP3's detected tempo and beat phase). Hit the matching switch as each one arrives: PERFECT ±75 ms = 100, GOOD ±150 ms = 50, mashing (a press with nothing to hit) −25; the score is points × FLOW. Beat the crowd's score and they pay (and become fans: 25% when you come back after 4 minutes); fall short and they boo, try again anytime. Esc stops a show; changing the station mid-show calls it off. Each crowd has a fixed chart (learnable) using its tier's moves. Their card says the moves and score they want, **your best possible score** with your gear, and what's missing (a kit, more FLOW, music). The camera swings to a 3/4 view while the switches are in your hands.
+
+**The crowds** (25): Abuelitos del parque (▲▼), Paleteros (▲▼), Surfistas (+◀▶), Skaters del río (in the channel), Quinceañera, Mariachis (+●), Car club Los Bajitos, Club Llanta de Oro (at the summit), and the judges of **La Gran Exhibición** at the car-show lot. Each tier wants 50–85% of a perfect show with the gear of its milestone (Normal; Easy is lower, Hard close to perfect), so the right upgrade opens the next tier and good players can skip ahead. The city pays ~$51k for a ~$35.8k ladder.
+
+**The ending** (`game/finale2.js`): with every part (incl. the Pistón Cohete) and the whole town won over, the line under your cash sends you to La Gran Exhibición. Beat the judges' 16-bar show and the hop doesn't come down: the car rockets past the palms and the clouds, the sky goes black, the stars come out, the coast curves into a planet, and the little car floats up there, still dancing. Then the end screen; Keep cruising brings it back down to the lot.
 
 ## How it's built
 

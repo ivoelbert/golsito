@@ -8,6 +8,8 @@ import { heightAt, roadAt, slopeAt, districtAt, roads } from './terrain.js';
 import { PLAZA, MIRADOR, FARO, STRIP, ALTO, coastX, ARC } from './plan.js';
 import { atDistance, fmtW, niceMoney } from '../game/loud.js';
 import { MILESTONE_W } from '../game/parts.js';
+import { KINDS2, chartFor, needFor2, rewardFor2 } from '../game/hydro.js';
+import { PIER, SUMMIT, LOT, OBSERVATORY } from './plan2.js';
 
 const T = THREE;
 // Who wants what. The first three kinds hang out at stock-stereo levels (range = their band, in watts). The rest are
@@ -48,6 +50,14 @@ export const LINES = {
   again: ['You again! Still sounds amazing.', 'We already paid you, but keep it coming!', 'Free show! Love it.'],
   fan: ['You again! Here, a little something for the show.', 'Our favorite car is back! Have a tip.', 'Back for more? Take this, crack.', 'We know this car! Here, for the bass.'],
   leave: ['Hey! Come back, we were just getting into it!', 'Where are you going?! The party is HERE!', "Noooo, don't leave us!"],
+  // arc 2 (Santa Llanta): rhythm shows
+  dare2: ['Ey! Does that little car dance? Show us!', 'Nice ride. Bet it can\'t do nothing.', 'Hit the switches, compa. We\'re watching.', 'Let\'s see what that thing\'s got!'],
+  win2: ['¡Eso! That little car DANCES!', '¡Qué bárbaro! Take it, take it!', 'I\'ve never seen a Gol do THAT!', 'Okay okay, respect. Here.'],
+  boo2: ['Booo! My abuela hits switches better than that!', 'That\'s it? Again, again!', 'Nah. Practice, then come back.', 'The car is willing. The driver, not so much.'],
+  locked2: ['That car can\'t even lift its nose, mijo.', 'Come back when it can do the moves.', 'Cute car. Can it dance? No? Then bye.'],
+  again2: ['You again! Still got it.', 'We already paid you, but dance anyway!', 'Free show! ¡Dale!'],
+  fan2: ['Our favorite little car! Here, for the show.', 'Back for more? Take this.', 'We know this car! ¡Eso!'],
+  cancel2: ['Aw, come on! Finish it!', 'Hey, where\'s the rest?'],
   dare: ['Now tirá unos cortes, dale! Make it pop!', 'Does this thing do cortes? Show us!', 'Come on, rev it! Cortes, cortes, cortes!', 'Bet you can\'t make it bang. Tirá cortes!'],
   cortes: ['¡ESOOO! What cortes! Take this!', 'BOOM! My heart stopped! Here, for the cortes!', '¡Qué cortes, loco! Have a tip!', 'The whole block heard that! Take it, take it!'],
 };
@@ -75,12 +85,26 @@ export const REVISIT = 0.25; // fans you've already won over tip 25% when you co
 export const CORTES = 5, CORTES_TIP = 0.3; // after the first payout they dare you: 5 cortes next to them → a tip of 30% of the reward (× the exhaust's tipMul)
 
 export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal') {
-  const A = ASSETS, rnd = A.rng(4321), groups = [], people = [];
+  const A = ASSETS, rnd = A.rng(4321), groups = [], people = [], KINDS = ARC === 2 ? KINDS2 : GROUP_KINDS;
 
   /* ---------- where they hang out (each spot is nudged to the nearest clear sidewalk) ---------- */
   const shore = (z, off) => [coastX(z) + off, z];
   const antennaRoad = roads.find((r) => r.name === 'Subida Barrio Alto'), aEnd = antennaRoad?.pts[antennaRoad.pts.length - 1];
-  const SPOTS = ARC === 2 ? [] : [ // (arc 2's crowds come later)
+  // arc 2: Santa Llanta. A 4th entry { force } places the group exactly there (on a deck or a plaza, where the sidewalk search can't)
+  const plat = { x: PIER.x0 + 14, z: PIER.half + 10 }, ring = (a, r = SUMMIT.r + 1.5) => [SUMMIT.x + Math.cos(a) * r, SUMMIT.z + Math.sin(a) * r];
+  const SPOTS2 = [
+    ['abuelitos', -200, 330], ['abuelitos', -100, 150], ['abuelitos', -215, -130],
+    ['paleteros', ...shore(40, 60)], ['paleteros', -60, 300], ['paleteros', -300, 120],
+    ['surfistas', ...shore(-160, 42)], ['surfistas', ...shore(170, 42)], ['surfistas', plat.x, plat.z, { force: true }],
+    ['skaters', 226, -120], ['skaters', 121, 250], ['skaters', 100, -60],
+    ['quince', -200, 210], ['quince', 110, -140], ['quince', -130, -210],
+    ['mariachis', -60, 24], ['mariachis', 130, -24], ['mariachis', -318, -40],
+    ['bajitos', 380, 150], ['bajitos', 470, 70], ['bajitos', 580, 30],
+    ['llanta', ...ring(0.05), { force: true }], ['llanta', ...ring(Math.PI * 0.62), { force: true }], ['llanta', 600, -250],
+    ['jueces', LOT.x, LOT.z - LOT.d / 2 + 9, { force: true }],
+  ];
+  void OBSERVATORY;
+  const SPOTS = ARC === 2 ? SPOTS2 : [
     ['surfers', ...shore(-230, 16)], ['surfers', ...shore(-20, 18)], ['surfers', ...shore(150, 16)],
     ['turistas', ...shore(-150, 31)], ['turistas', ...shore(90, 31)], ['turistas', FARO.x + 14, FARO.z + 12],
     ['abuelas', -150, -240], ['abuelas', -64, -314], ['abuelas', ...shore(-60, 31)],
@@ -111,8 +135,8 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
     console.warn('crowd spot not found near', Math.round(x), Math.round(z)); return null;
   };
 
-  for (const [id, [kind, x0, z0]] of SPOTS.entries()) {
-    const K = GROUP_KINDS[kind], n = 3 + Math.floor(rnd() * 4), ring = 1.5 + n * 0.18, spot = findSpot(x0, z0, ring + 0.6);
+  for (const [id, [kind, x0, z0, opt]] of SPOTS.entries()) {
+    const K = KINDS[kind], n = (K.special ? 5 : 3) + Math.floor(rnd() * 4), ring = 1.5 + n * 0.18, spot = opt?.force ? [x0, z0] : findSpot(x0, z0, ring + 0.6);
     if (!spot) continue;
     const [x, z] = spot;
     const g = { id, kind, K, x, z, y: heightAt(x, z), ring, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, engaged: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
@@ -129,8 +153,12 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
   }
 
   // each group's place within its kind (spot order), then its need for this difficulty; the reward is fixed (Normal need)
-  for (const kind of Object.keys(GROUP_KINDS)) { const gs = groups.filter((g) => g.kind === kind); gs.forEach((g, j) => { g.j = j; g.n = gs.length; }); }
-  const setDifficulty = (d) => { for (const g of groups) if (!g.special) { g.need = needFor(g.K, g.j, g.n, d); g.reward = rewardFor(needFor(g.K, g.j, g.n, 'normal')); } };
+  for (const kind of Object.keys(KINDS)) { const gs = groups.filter((g) => g.kind === kind); gs.forEach((g, j) => { g.j = j; g.n = gs.length; }); }
+  // arc 2: every crowd has its own fixed chart (the moves of its milestone), a score it wants, and what it pays
+  if (ARC === 2) for (const g of groups) g.chart = chartFor(g.K.tier, g.id + 1);
+  const setDifficulty = ARC === 2
+    ? (d) => { for (const g of groups) { g.need = needFor2(g.K, g.j, g.n, g.chart, g.special ? 'normal' : d); g.reward = g.special ? 0 : rewardFor2(g.K, g.j); } }
+    : (d) => { for (const g of groups) if (!g.special) { g.need = needFor(g.K, g.j, g.n, d); g.reward = rewardFor(needFor(g.K, g.j, g.n, 'normal')); } };
   setDifficulty(diff);
 
   /* ---------- the bodies: one instanced mesh per part ---------- */
@@ -229,8 +257,26 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
         if (++g.cortes >= CORTES) { g.dare = false; g.cheer = 1.6; hooks.pay(g, api.tipFor(g), 'tip'); say(g, 'cortes'); }
       }
     },
+    /* ---------- arc 2: shows (game/rhythm.js runs them, these keep the crowd in the loop) ---------- */
+    show: null, // the group whose show is running
+    showStart(g) { api.show = g; g.state = 'dance'; g.done = false; g.cheer = 0.8; say(g, 'dare2'); },
+    showHit(g, q) { if (q === 'perfect') g.cheer = Math.max(g.cheer, 0.35); else if (q === 'miss') g.meh = Math.max(g.meh, 0.25); },
+    // pass → paid the first time (and they're fans), 25% when you come back after the cooldown; fail → booed (try again)
+    showEnd(g, pass, t, cancelled) {
+      api.show = null; g.state = g.inRange ? 'listen' : 'idle';
+      if (cancelled) { g.meh = 1; say(g, 'cancel2'); return; }
+      if (!pass) { g.meh = 2.2; say(g, 'boo2'); return; }
+      g.cheer = 2.2; g.done = true;
+      if (g.special) return;
+      if (t <= g.paidUntil) { say(g, 'again2'); return; }
+      g.paidUntil = t + COOLDOWN;
+      if (!hooks.isFan(g.id)) { hooks.fan(g.id); hooks.pay(g, g.reward, 'reward'); say(g, 'win2'); }
+      else { hooks.pay(g, niceMoney(g.reward * REVISIT), 'fan'); say(g, 'fan2'); }
+    },
+    locked(g) { g.meh = 1.2; say(g, 'locked2'); },
     // rating: { db, watts, kind: 'music' | 'static' | 'mute' | 'silent' }
     update(t, dt, player, rating, bpm, camera) {
+      if (ARC === 2) return update2(t, dt, player, bpm, camera);
       const beat = (t * (bpm || 100)) / 60, cx = camera.position.x, cz = camera.position.z, speed = player ? Math.hypot(player.vx || 0, player.vz || 0) : 0;
       for (const g of groups) {
         const d = player ? Math.hypot(player.x - g.x, player.z - g.z) : 1e9, inRange = d < HEAR;
@@ -267,5 +313,20 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
       [legs, arms, torsos, heads, hairs].forEach((m) => (m.instanceMatrix.needsUpdate = true));
     },
   };
+  // arc 2: no loudness. They watch you when you're around, dance while your show runs (rhythm.js), cheer or boo at the end
+  function update2(t, dt, player, bpm, camera) {
+    const beat = (t * (bpm || 100)) / 60, cx = camera.position.x, cz = camera.position.z, speed = player ? Math.hypot(player.vx || 0, player.vz || 0) : 0;
+    for (const g of groups) {
+      const d = player ? Math.hypot(player.x - g.x, player.z - g.z) : 1e9, inRange = d < HEAR;
+      const engaged = !!player && d < (g.engaged ? CLOSE + 1.5 : CLOSE) && speed < (g.engaged ? 2.5 : STILL);
+      g.engaged = engaged; g.dist = d; g.inRange = inRange; g.cheer = Math.max(0, g.cheer - dt); g.meh = Math.max(0, g.meh - dt);
+      if (api.everyone) { g.state = 'dance'; g.cheer = 1; continue; }
+      if (api.show === g) { g.state = 'dance'; continue; }
+      g.state = inRange && player ? 'listen' : 'idle';
+      if (!inRange && d > 45) g.done = false;
+    }
+    people.forEach((p, i) => { if ((p.x - cx) ** 2 + (p.z - cz) ** 2 < 170 * 170) animate(p, i, t, dt, player ? player.x : p.g.x, player ? player.z : p.g.z, beat); });
+    [legs, arms, torsos, heads, hairs].forEach((m) => (m.instanceMatrix.needsUpdate = true));
+  }
   return api;
 }

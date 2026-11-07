@@ -128,6 +128,26 @@ export class AudioSys {
   bass() { if (!this.ctx) return 0; this.analyser.getByteFrequencyData(this.freq); let s = 0; for (let i = 1; i < 6; i++) s += this.freq[i]; return s / (5 * 255); }
   engine(rpm, throttle, on = true, gear = 1, rev) { if (this.ctx) this.eng.update(rpm, throttle, on, gear, rev); }
   bang(k) { if (this.ctx) this.eng.bang(k); } // a corte: the exhaust bangs (k 0..1)
+  // arc 2's hydraulics: a pump motor whining up, a valve dumping, the frame bottoming out, a hop landing
+  hydro(kind, k = 1) {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime;
+    const osc = (type, f0, f1, dur, peak, lp) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = type; f.type = 'lowpass'; f.frequency.value = lp;
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(f); f.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + dur + 0.05);
+    };
+    const hiss = (freq, dur, peak, type = 'bandpass') => {
+      const n = this.noise(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = type; f.frequency.value = freq; f.Q.value = 0.8;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      n.connect(f); f.connect(g); g.connect(this.sfx); n.start(t, Math.random()); n.stop(t + dur + 0.02);
+    };
+    if (kind === 'pump') { osc('sawtooth', 70, 210 + 60 * k, 0.2, 0.09 * k + 0.03, 1100); hiss(3200, 0.05, 0.05); }
+    else if (kind === 'hop') { osc('sawtooth', 60, 300, 0.26, 0.16 * Math.min(1.5, k), 1400); hiss(1800, 0.3, 0.12, 'highpass'); }
+    else if (kind === 'dump') hiss(2600, 0.28, 0.07, 'highpass');
+    else if (kind === 'clunk') { this.crash(1.5 + 3 * k); }
+    else if (kind === 'land') { this.crash(4 + 8 * k); }
+  }
   skid(amount) { if (this.ctx) this.skidG.gain.setTargetAtTime(Math.min(0.3, Math.max(0, amount - 3) * 0.04), this.ctx.currentTime, 0.05); }
   crash(power) {
     if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime, p = Math.min(1, power / 14);

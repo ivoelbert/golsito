@@ -138,6 +138,13 @@ export class Stereo {
   }
   // tempo for the dancers
   get bpm() { return this.st.src === 'MP3' ? this.mp3.bpm : this.r.station.bpm; }
+  // where the beats land: { t0: audio time of a bar start (a beat, for your own song), spb: seconds per beat }, or null when there's nothing to dance to
+  beatClock() {
+    if (this.rating().kind !== 'music') return null;
+    if (this.st.src === 'MP3') { const m = this.mp3; if (!m.playing) return null; return { t0: m.startedAt + (m.beat0 || 0), spb: 60 / m.bpm, src: 'mp3' }; }
+    const st = this.r.station; if (st.off || st.static || !st.bpm) return null;
+    const s16 = 60 / st.bpm / 4; return { t0: this.r.next - (this.r.step % 16) * s16, spb: s16 * 4, src: st.name };
+  }
   // a new game: the stereo comes back to its defaults (your song stays loaded)
   reset() { this.mp3.stop(); Object.assign(this.st, STEREO_DEFAULTS, { mute: false, src: 'FM' }); this.setUnit(this.unit.id); this.preset(this.st.preset); }
   // How loud the system is: watts for players (what crowds compare against), dB as the internal math.

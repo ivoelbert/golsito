@@ -91,11 +91,13 @@ export class HUD {
     const d = districtAt(x, z); return d === 'sea' ? '' : DISTRICT_NAMES[d] || '';
   }
   // db: the stereo's loudness (game dB), already including a little live wobble. Shown as watts; dB is the small print.
-  update(dt, v, db) {
+  // over: arc 2 shows its own numbers in the power panel ({ big, small }) instead of watts
+  update(dt, v, db, over) {
     const kmh = Math.round(Math.abs(v.vLong) * 3.6);
     this.el.n.textContent = kmh; this.el.gear.textContent = v.reverse ? 'R' : kmh < 2 ? 'N' : v.gear + (['', 'ST', 'ND', 'RD', 'TH', 'TH'][v.gear] || '');
-    this.el.pow.textContent = fmtW(toWatts(db), 3);
-    this.el.sdb.textContent = (db > 0 ? db : 0).toFixed(1) + ' dB';
+    const big = over ? over.big : fmtW(toWatts(db), 3), small = over ? over.small : (db > 0 ? db : 0).toFixed(1) + ' dB';
+    if (this.el.pow.textContent !== big) this.el.pow.textContent = big;
+    if (this.el.sdb.textContent !== small) this.el.sdb.textContent = small;
     const fill = Math.max(0, Math.min(1, (db - 100) / 50)); // log scale: 2 W … 200 kW
     this.el.bars.forEach((b, i) => { const on = i / 16 < fill; b.className = on ? (i >= 13 ? 'clip' : i >= 10 ? 'hot' : 'on') : ''; });
     this.minutes += dt; const m = Math.floor(this.minutes) % 1440;

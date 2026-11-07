@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { fmtW, money, niceMoney, atDistance, NEAR } from '../game/loud.js';
 import { REVISIT, CORTES, CORTES_TIP } from '../world/people.js';
+import { ARC } from '../world/plan.js';
+import { MOVES, maxBase, fmtPts } from '../game/hydro.js';
 const baseTip = (g) => niceMoney(g.reward * CORTES_TIP);
 
 const CPS = 32; // typewriter speed (characters per second); the mumble is spread over the same time
@@ -63,8 +65,30 @@ export class CrowdTags {
     this.q = { pill: c.querySelector('.cc-pill'), name: c.querySelector('.cc-name'), you: c.querySelector('.cc-you'), bar: c.querySelector('.cc-bar'), hint: c.querySelector('.cc-hint') };
     if (dialogue) c.insertBefore(dialogue.el, this.q.hint); // the subtitles are part of the card
   }
+  // arc 2: what a crowd wants (moves + score), your best possible score with your gear, and what's missing. i = arc2.tagInfo()
+  describe2(g, t, i) {
+    const need = g.need, want = [...new Set(g.chart.notes.map((n) => n.k))].sort((a, b) => 'UDLRH'.indexOf(a) - 'UDLRH'.indexOf(b)).join('');
+    const moves = [...want].map((k) => MOVES[k]).join(''), missing = [...want].filter((k) => !i.moves.includes(k)), best = Math.round(maxBase(g.chart) * i.flow);
+    if (i.show === g) { const live = i.live, ok = live >= need;
+      return { cls: ok ? 'tip' : 'dance', b: `${fmtPts(live)} / ${fmtPts(need)}`, name: `${g.K.name} · the show`, you: '', hint: ok ? '¡ya! keep going' : '', p: Math.min(1, live / need), short: fmtPts(live) }; }
+    const kitFor = missing.includes('H') ? 'the hopper kit' : missing.includes('L') || missing.includes('R') ? 'the 4-pump kit' : 'a 2-pump kit';
+    if (g.special) {
+      const hint = !i.maxed ? 'needs the Pistón Cohete · Talleres Órbita (green, Los Pozos)' : !i.allFans ? `win over the whole town first · ${i.fans}/${i.total}` : !i.music ? 'needs music · put on a station' : g.engaged ? 'X · the final show' : 'stop next to them';
+      return { cls: i.maxed && i.allFans ? 'tip' : 'no', b: 'LA GRAN EXHIBICIÓN', name: `wants ${fmtPts(need)} · ${moves}`, you: i.beaten ? 'you hopped into orbit ✓' : '', hint: g.inRange || g.engaged ? hint : '', p: null, short: 'GRAN EXHIBICIÓN' };
+    }
+    const paid = t < g.paidUntil, fan = this.isFan(g.id), can = !missing.length && best >= need;
+    const hint = !g.inRange ? '' : missing.length ? `needs ${missing.map((k) => MOVES[k]).join('')} · ${kitFor} (Hidráulica El Brinco)` : !i.music ? 'needs music · put on a station'
+      : best < need ? 'your best is too low · more batteries or style' : g.engaged ? 'X · start the show' : 'stop next to them';
+    return {
+      cls: (paid ? 'ok' : can ? 'ok' : 'no') + (paid ? ' paid' : ''),
+      b: `wants ${fmtPts(need)} · ${moves}`,
+      name: paid ? `${g.K.name} · paid ✓` : fan ? `${g.K.name} · fans · ${money(niceMoney(g.reward * REVISIT))}` : `${g.K.name} · ${money(g.reward)}`,
+      you: missing.length || !i.moves ? '' : `your best: ${fmtPts(best)}`, hint, p: null, short: paid ? '✓' : `${fmtPts(need)} ${moves}`,
+    };
+  }
   // everything a group's tag says right now
   describe(g, t, reach) {
+    if (ARC === 2) return this.describe2(g, t, reach);
     if (g.tag) { const o = g.tag; return { cls: o.cls || 'no', b: o.b, name: o.span, you: o.i || '', hint: o.em || '', p: o.p ?? null, short: o.b }; } // the FM crew (game/finale.js)
     const paid = t < g.paidUntil, ok = g.heard >= g.need, fan = this.isFan(g.id);
     const filling = g.state === 'dance' && !g.done, daring = !filling && paid && g.dare; // after the payout they dare you to do cortes

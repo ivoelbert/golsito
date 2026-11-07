@@ -29,6 +29,8 @@ import { makeFinale } from './game/finale.js';
 import { fmtW, money } from './game/loud.js';
 import { openShop } from './ui/shop.js';
 import { openMapView } from './ui/mapview.js';
+import { START_CASH2, cleanHyd, canBuy2, buy2, MILESTONES2, isMaxed2, flow as flow2, batteries, hopInches, PARTS2 } from './game/hydro.js';
+import { makeArc2 } from './game/arc2.js';
 import { drawWall } from './ui/trunk.js';
 
 const $ = (s) => document.querySelector(s);
@@ -80,13 +82,17 @@ async function boot() {
 
   /* ---------- progression: cash, the build, the crowds you've won over (saved) ---------- */
   const PROG = 2; // bump to reset everyone's progress
-  const fresh = profile?.prog !== PROG, wasPlaying = !!profile && fresh;
-  let build = cleanBuild(fresh ? null : profile.build), fans = new Set(fresh ? [] : profile.fans || []);
-  hud.cash = fresh ? 0 : profile.cash ?? 0;
+  // arc 2 (Santa Llanta): its progress lives in profile.arc2 (arc 1's save is left alone). The arc-1 sound system was sold:
+  // stock stereo, no trunk build. hyd = the car's lowrider parts.
+  const A2 = ARC === 2, s2 = A2 ? profile?.arc2 || null : null;
+  const fresh = A2 ? !s2 : profile?.prog !== PROG, wasPlaying = !A2 && !!profile && fresh;
+  let build = A2 ? newBuild() : cleanBuild(fresh ? null : profile.build), fans = new Set(fresh ? [] : (A2 ? s2.fans : profile.fans) || []);
+  let hyd = A2 ? cleanHyd(s2?.hyd) : null;
+  hud.cash = A2 ? (s2 ? s2.cash ?? 0 : START_CASH2) : fresh ? 0 : profile.cash ?? 0;
   // run stats + which DJ announcements you've heard (mission: 1 = "make the whole city dance", 2 = "come to the antenna")
-  let run = fresh ? { earned: 0, playT: 0, mission: 0, beaten: 0 } : { earned: 0, playT: 0, mission: 0, beaten: 0, ...(profile.run || {}) };
+  let run = { earned: 0, playT: 0, mission: 0, beaten: 0, ...(fresh ? {} : (A2 ? s2.run : profile.run) || {}) };
   let diff = DIFFICULTY[profile?.difficulty] ? profile.difficulty : 'normal';
-  const saveProg = () => save({ prog: PROG, cash: hud.cash, build, fans: [...fans], run });
+  const saveProg = () => (A2 ? save({ arc2: { cash: hud.cash, hyd, fans: [...fans], run } }) : save({ prog: PROG, cash: hud.cash, build, fans: [...fans], run }));
   const resetProg = () => { build = newBuild(); fans = new Set(); hud.cash = 0; run = { earned: 0, playT: 0, mission: 0, beaten: 0 }; applyBuild(); saveProg(); };
   // the wall of subs you see with the trunk open: two canvases (colors + glow) redrawn when the build changes
   const wallCv = [document.createElement('canvas'), document.createElement('canvas')]; wallCv.forEach((c) => { c.width = 256; c.height = 160; });
@@ -97,19 +103,24 @@ async function boot() {
   function applyBuild() {
     pw = power(build); gr = grime(build, pw);
     stereo.setUnit(build.head); stereo.setPower(pw); audio.setGrime(gr);
-    player.setGear({ wall: build.trunk ? PARTS[build.trunk].wall : null, roof: !!build.roof, gen: !!build.seat, pipe: !!build.exhaust });
-    crowds.tipMul = build.exhaust ? PARTS[build.exhaust].tipMul : 1;
-    drawWall(wallCv[0].getContext('2d'), build, 256, 160); drawWall(wallCv[1].getContext('2d'), build, 256, 160, { em: true, glow: '#ff4fa3' });
+    if (A2) { // the pumps and batteries are what you see with the trunk open
+      arc2.applyHyd(); player.setGear({ wall: hyd.kit ? 2 : null, roof: false, gen: false, pipe: false });
+      arc2.drawTrunk(wallCv[0].getContext('2d'), false); arc2.drawTrunk(wallCv[1].getContext('2d'), true);
+    } else {
+      player.setGear({ wall: build.trunk ? PARTS[build.trunk].wall : null, roof: !!build.roof, gen: !!build.seat, pipe: !!build.exhaust });
+      crowds.tipMul = build.exhaust ? PARTS[build.exhaust].tipMul : 1;
+      drawWall(wallCv[0].getContext('2d'), build, 256, 160); drawWall(wallCv[1].getContext('2d'), build, 256, 160, { em: true, glow: '#ff4fa3' });
+    }
     wallTex.forEach((t) => (t.needsUpdate = true));
-    if (!build.trunk && trunk.open) setTrunk(false);
+    if (!(A2 ? hyd.kit : build.trunk) && trunk.open) setTrunk(false);
     refreshGoal();
   }
   function setTrunk(open) { trunk.open = open; audio.trunk(open); stereo.setTrunk(open); }
   function toggleTrunk() {
     if (state !== 'drive' || modal) return;
-    if (!build.trunk) { hud.toast('No trunk build yet · Chapa y Bajo (pink dot) can fix that', 2.6); stereo.show('NO TRUNK'); return; }
+    if (A2 ? !hyd.kit : !build.trunk) { hud.toast(A2 ? 'Nothing to show in the trunk yet · the pumps go there (Hidráulica El Brinco)' : 'No trunk build yet · Chapa y Bajo (pink dot) can fix that', 2.6); if (!A2) stereo.show('NO TRUNK'); return; }
     if (!trunk.open && Math.abs(vehicle.vLong) > 1.5) { hud.toast('Stop the car to open the trunk', 1.6); return; }
-    setTrunk(!trunk.open); if (trunk.open) hud.toast(`Trunk open · trunk power ×2`, 1.6);
+    setTrunk(!trunk.open); if (trunk.open) hud.toast(A2 ? 'Trunk open · look at those pumps' : `Trunk open · trunk power ×2`, 1.6);
   }
 
   const dialogue = new Dialogue($('#hud'), audio), tags = new CrowdTags($('#hud'), 6, (id) => fans.has(id), dialogue, (g) => crowds.tipFor(g));
@@ -119,7 +130,7 @@ async function boot() {
     say: (msg) => dialogue.say(msg),
     pay: (g, amount, kind) => {
       hud.cash += amount; run.earned += amount; tags.money(g, amount, kind); audio.coin(); refreshGoal(); saveProg();
-      if (kind === 'reward' && !profile?.sawCortes) { save({ sawCortes: true }); hud.toast(`Paid! Now they want cortes: stop, hold Space and tap W (${CORTES} bangs for a tip)`, 5); }
+      if (!A2 && kind === 'reward' && !profile?.sawCortes) { save({ sawCortes: true }); hud.toast(`Paid! Now they want cortes: stop, hold Space and tap W (${CORTES} bangs for a tip)`, 5); }
     },
     isFan: (id) => fans.has(id),
     fan: (id) => { fans.add(id); },
@@ -131,9 +142,13 @@ async function boot() {
   const finale = makeFinale({ city, crowds, camera, audio, hud, dialogue, player, vehicle, chase,
     onStart: () => { $('#hud').hidden = true; dialogue.clear(); },
     onEnd: () => { run.beaten++; saveProg(); showEnding(); } });
+  const arc2 = A2 ? makeArc2({ hud, stereo, audio, crowds, player, vehicle, camera, city, Input, getHyd: () => hyd, getFans: () => fans, getRun: () => run,
+    getWheelbase: () => CARS.SPECS[cfg.model].wb,
+    onFinaleStart: () => { $('#hud').hidden = true; dialogue.clear(); },
+    onFinaleEnd: () => { run.beaten++; saveProg(); showEnding(); } }) : null;
   // what the line under the cash says: the next part to buy, then the mission, then the finale
   function refreshGoal() {
-    if (ARC === 2) { hud.setGoal({ html: 'SANTA LLANTA · <b>free roam</b> (arc 2 preview)' }); return; }
+    if (A2) { arc2.refreshGoal(); return; }
     if (!isLoudest(build)) { hud.setGoal(nextGoal(build)); hud.marks = []; return; }
     const left = city30.filter((g) => !fans.has(g.id));
     if (left.length) {
@@ -148,13 +163,14 @@ async function boot() {
     }
   }
   applyBuild();
-  if (import.meta.env.DEV) window.__golsito = { crowds, stereo, vehicle, player, camera, view, hud, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal, get flameK() { return flameK; }, set flameK(v) { flameK = v; } }; // dev console / headless tests
+  if (import.meta.env.DEV) window.__golsito = { get state() { return state; }, get modal() { return modal ? (modal.el?.className || 'modal') : null; }, crowds, stereo, vehicle, player, camera, view, hud, arc2, get hyd() { return hyd; }, set hyd(h) { hyd = h; applyBuild(); }, get build() { return build; }, applyBuild, trunk, city, finale, fans, refreshGoal, get flameK() { return flameK; }, set flameK(v) { flameK = v; } }; // dev console / headless tests
   Input.init();
   $('#loading').remove();
 
   const defCity = { scene: city.scene, camera, env: city.env, focus: new THREE.Vector3(), bloomThreshold: city.bloomThreshold, lift: city.lift };
   const defGarage = { scene: garage.scene, camera: garage.camera, env: garage.env, focus: garage.focus };
-  let state = 'title', screen = null, modal = null, t = 0, last = performance.now();
+  let state = 'title', screen = null, modal = null, t = 0, last = performance.now(), introSeen = false;
+  const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: false }; // arc 2: no driving while the switches are in your hands
 
   const setScreen = (s) => { if (screen) screen.destroy(); screen = s; };
   const setModal = (m) => { if (modal) modal.destroy(); modal = m; };
@@ -171,14 +187,14 @@ async function boot() {
   function goTitle() {
     if (free.on) toggleFree(false);
     state = 'title'; setModal(null); $('#hud').hidden = true; audio.horn(false);
-    setScreen(UI.title({ profile, onPress: unlockAudio, onContinue: () => { applyCar(); goDrive(); }, onNew: goOnboard }));
+    setScreen(UI.title({ profile, onPress: unlockAudio, onContinue: () => { applyCar(); goDrive(); }, onNew: A2 ? () => { save({ arc: 1 }); sessionStorage.setItem('golsito.onboard', '1'); location.replace(location.pathname); } : goOnboard }));
   }
   function goOnboard() {
     state = 'onboard';
     setScreen(UI.onboard({
       profile, audio,
       onDone: (d) => {
-        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false }); diff = d.difficulty; crowds.setDifficulty(diff); stereo.reset(); resetProg();
+        save({ ...d, model: cfg.model, paint: cfg.paint, glow: cfg.glow, seenControls: false, arc: 1, arc2: null }); diff = d.difficulty; crowds.setDifficulty(diff); stereo.reset(); resetProg();
         CARS.setPlate(d.plate); player.refresh(); garage.car.refresh(); goGarage('new');
       },
     }));
@@ -195,13 +211,15 @@ async function boot() {
   function goDrive() {
     state = 'drive'; setScreen(null); $('#hud').hidden = false;
     chase.snap(vehicle);
+    if (A2 && fresh && !introSeen) { introSeen = true; setModal(UI.intro2({ car: CARS.SPECS[cfg.model].name, plate: profile?.plate || 'GO 808 LZ', cash: money(hud.cash),
+      onGo: () => { setModal(null); Input.consume('Enter', 'Escape'); save({ seenControls: true }); saveProg(); } })); return; }
     if (!profile?.seenControls) showControls(true);
     else if (wasPlaying && !profile.sawProg) { save({ sawProg: true }); setTimeout(() => hud.toast('NEW: shops, upgrades & trunk builds · progress starts from $0', 5), 600); }
 
   }
   function showControls(first) {
     setModal(UI.controls({
-      name: first ? profile?.name : null, debug: DEBUG,
+      name: first ? profile?.name : null, debug: DEBUG, arc2: A2,
       onClose: () => { setModal(null); Input.consume('Escape', 'Enter'); if (first) save({ seenControls: true }); else openPause(); },
     }));
   }
@@ -211,7 +229,9 @@ async function boot() {
       diffName: DIFFICULTY[diff].name, volume: audio.volume, debug: DEBUG,
       onResume: () => { setModal(null); Input.consume('Escape'); },
       onGarage: () => goGarage('pause'),
-      onTrunk: () => openShopUI(null),
+      onTrunk: A2 ? null : () => openShopUI(null),
+      chapter: A2 ? { label: 'Chapter 1: the neon coast', go: () => { save({ arc: 1 }); location.replace(location.pathname); } }
+        : profile?.arc2 ? { label: 'Chapter 2: Santa Llanta', go: () => { save({ arc: 2 }); location.replace(location.pathname); } } : null,
       onDifficulty: () => {
         const ids = Object.keys(DIFFICULTY); diff = ids[(ids.indexOf(diff) + 1) % ids.length]; crowds.setDifficulty(diff); save({ difficulty: diff });
         hud.toast(`${DIFFICULTY[diff].name}: ${DIFFICULTY[diff].blurb}`, 3.5); return DIFFICULTY[diff].name;
@@ -225,7 +245,16 @@ async function boot() {
 
   function showEnding() {
     const h = Math.floor(run.playT / 3600), m = Math.floor((run.playT % 3600) / 60);
+    if (A2) {
+      const back = (title) => { arc2.finale.reset(arc2.lotSpot); refreshGoal(); if (title) return goTitle(); setModal(null); Input.consume('Escape', 'Enter'); $('#hud').hidden = false; chase.snap(vehicle); hud.toast('Somehow the car came back down. Nobody can explain it.', 5); };
+      setModal(UI.ending({ name: profile?.name, kicker: 'Radio Santa Llanta · Breaking news', headline: 'You hopped into orbit',
+        sub: `Space agencies confirm an unidentified ${CARS.SPECS[cfg.model].name} with plate <b>${profile?.plate || 'GO 808 LZ'}</b> in low orbit. It is, reportedly, <b>still dancing</b>.`,
+        stats: [['FLOW', '×' + flow2(hyd)], ['Crowds', `${total}/${total} + the judges`], ['Cash earned', money(run.earned)], ['On the street', h ? `${h} h ${m} min` : `${m} min`], ['Difficulty', DIFFICULTY[diff].name]],
+        onKeep: () => back(false), onTitle: () => back(true) }));
+      return;
+    }
     setModal(UI.ending({
+      onNext: { label: 'Chapter 2: flee to the other coast ▸', go: () => { finale.reset(); save({ arc: 2 }); location.replace(location.pathname); } },
       name: profile?.name, plate: profile?.plate || 'GO 808 LZ', car: CARS.SPECS[cfg.model].name,
       stats: [['Power', fmtW(stereo.rating().watts, 3)], ['Crowds', `${total}/${total} + FM`], ['Cash earned', money(run.earned)],
         ['On the street', h ? `${h} h ${m} min` : `${m} min`], ['Difficulty', DIFFICULTY[diff].name]],
@@ -236,6 +265,12 @@ async function boot() {
   // inside a shop (or the trunk editor from the pause menu): the game is paused while it's open
   function openShopUI(shopId) {
     audio.horn(false); hud.setPrompt(null);
+    if (A2) {
+      setModal(openShop({ shopId, build: hyd, getCash: () => hud.cash, cat: arc2.cat,
+        onBuy: (id) => { const c = canBuy2(hyd, id, hud.cash); if (!c.ok) return { ok: false, msg: c.why }; const r = buy2(hyd, id); hud.cash -= r.cost; applyBuild(); saveProg(); audio.coin(); return { ok: true, msg: r.msg }; },
+        onSell: () => {}, onChange: () => {}, onClose: () => { setModal(null); Input.consume('Escape', 'Enter'); } }));
+      return;
+    }
     setModal(openShop({
       shopId, build, getCash: () => hud.cash,
       onBuy: (id) => {
@@ -281,18 +316,19 @@ async function boot() {
   function step(now) {
     // rAF timestamps can be slightly earlier than performance.now(): never let time run backwards
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
-    const cine = state === 'drive' && !modal && finale.phase === 'quake';
+    const cine = state === 'drive' && !modal && (finale.phase === 'quake' || (A2 && arc2.finale.active));
     const driving = state === 'drive' && !modal && !free.on && !cine;
     if (driving) run.playT += dt;
-    if (cine) { // the earth dances: no driving, the camera is on rails
-      finale.cine(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
+    if (cine) { // the earth dances (or the car goes to space): no driving, the camera is on rails
+      if (A2) arc2.finale.cine(dt); else finale.cine(dt);
+      traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
       crowds.update(t, dt, vehicle, stereo.rating(), stereo.bpm, camera);
     } else if (state === 'drive' && !modal && free.on) {
       free.update(dt); traffic.update(dt, vehicle, t); audio.engine(900, 0, true); audio.skid(0);
       crowds.update(t, dt, vehicle, stereo.rating(), stereo.bpm, camera); dialogue.update(dt);
       if (Input.hit('KeyF', 'Escape')) toggleFree(false);
     } else if (driving) {
-      const inp = Input.drive();
+      const inp = A2 && arc2.locked ? IDLE : Input.drive();
       let rem = dt;
       while (rem > 1e-4) { const h = Math.min(rem, 1 / 60); vehicle.update(h, inp, world, traffic.shapes()); rem -= h; }
       if (vehicle.impact > 2.5) { audio.crash(vehicle.impact); chase.bump(Math.min(0.8, vehicle.impact / 14)); }
@@ -314,16 +350,17 @@ async function boot() {
       else if ((stuck.idleT += dt) > 1.5) stuck.tryT = 0; // let go for a bit: start counting again (the hint, once up, stays until you move)
       if (Input.hit('KeyR')) resetT = 0; // the press has to start while driving
       if (resetT >= 0 && !Input.down('KeyR')) resetT = -1;
-      else if (resetT >= 0 && (resetT += dt) >= RESET_HOLD) { resetT = -1; vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); unstick(); hud.toast('Back on Ocean Drive', 1.6); }
-      if (Input.hit('Escape')) openPause();
-      if (Input.hit('KeyM')) { audio.horn(false); setModal(openMapView({ base: hud.map, vehicle, sites: hud.sites, marks: hud.marks, onClose: () => { setModal(null); Input.consume('KeyM', 'Escape'); } })); }
+      else if (resetT >= 0 && (resetT += dt) >= RESET_HOLD) { resetT = -1; vehicle.place(SPAWN.x, SPAWN.z, SPAWN.heading); chase.snap(vehicle); unstick(); hud.toast(A2 ? 'Back on Bulevar Bajito' : 'Back on Ocean Drive', 1.6); }
+      if (A2 && Input.hit('KeyX')) arc2.pressX(t);
+      if (Input.hit('Escape')) { if (A2 && arc2.showing) arc2.cancelShow(); else openPause(); } // (Esc stops a show)
+      if (Input.hit('KeyM')) { arc2?.cancelShow(); audio.horn(false); setModal(openMapView({ base: hud.map, vehicle, sites: hud.sites, marks: hud.marks, onClose: () => { setModal(null); Input.consume('KeyM', 'Escape'); } })); }
       if (DEBUG && Input.hit('KeyF')) toggleFree(true);
       if (Input.hit('KeyT')) toggleTrunk();
       // the trunk: driving off slams it shut; the hatch eases open / closed
       if (trunk.open && Math.abs(vehicle.vLong) > 3) { setTrunk(false); hud.toast('Trunk slammed shut', 1.4); }
       trunk.amt += ((trunk.open ? 1 : 0) - trunk.amt) * Math.min(1, dt * (trunk.open ? 2.2 : 6)); if (trunk.amt < 0.003 && !trunk.open) trunk.amt = 0;
       player.setOpen(trunk.amt); player.smoke(t);
-      hud.setLabel(trunk.open ? 'POWER · TRUNK OPEN ×2' : 'POWER · ' + pw.head.short);
+      hud.setLabel(A2 ? 'FLOW · ' + (hyd.kit ? PARTS2[hyd.kit].short.toUpperCase() : 'NO PUMPS YET') : trunk.open ? 'POWER · TRUNK OPEN ×2' : 'POWER · ' + pw.head.short);
       // shops: stop on the glowing pad and press Enter
       const site = city.shops.at(vehicle.x, vehicle.z);
       if (site) {
@@ -334,11 +371,12 @@ async function boot() {
       const rating = stereo.rating(), lvl = audio.level();
       const target = rating.db > 0 ? rating.db + (Math.min(1, lvl * 5) - 0.5) * 1.2 : 0; // ±0.6 dB ≈ ±15% watts
       dbShown += (target - dbShown) * Math.min(1, dt * 8);
-      hud.update(dt, vehicle, dbShown < 1 ? 0 : dbShown);
+      hud.update(dt, vehicle, dbShown < 1 ? 0 : dbShown, A2 ? { big: '×' + (flow2(hyd) >= 10 ? flow2(hyd).toFixed(1) : flow2(hyd)), small: `${batteries(hyd)} batteries${hopInches(hyd) ? ` · ${hopInches(hyd)} in hop` : ''}` } : null);
       crowds.update(t, dt, vehicle, rating, stereo.bpm, camera);
+      if (A2) arc2.update(dt, t);
       const volOk = stereo.st.vol >= stereo.unit.maxVol, trunkOk = trunk.open && trunk.amt > 0.9, playing = rating.kind === 'music';
-      finale.drive(dt, { loudest: isLoudest(build), done: city30.filter((g) => fans.has(g.id)).length, total, volOk, trunkOk, playing, maxed: volOk && trunkOk && playing, maxVol: stereo.unit.maxVol });
-      dialogue.update(dt); tags.update(crowds.groups, camera, t, stereo.reach());
+      if (!A2) finale.drive(dt, { loudest: isLoudest(build), done: city30.filter((g) => fans.has(g.id)).length, total, volOk, trunkOk, playing, maxed: volOk && trunkOk && playing, maxVol: stereo.unit.maxVol });
+      dialogue.update(dt); tags.update(crowds.groups, camera, t, A2 ? arc2.tagInfo() : stereo.reach());
       stereo.update(dt, hud.el.clock.textContent);
       // the car feels the bass: body bounce on kicks, underglow pulse, shake when the stereo clips
       const b = audio.bass(), kick = Math.max(0, b - 0.42) * (stereo.st.mute ? 0 : 1);
@@ -354,6 +392,7 @@ async function boot() {
       const dimAmt = Math.max(0, Math.min(1, (gr.tier - 1.8) / 1.2)) * (stereo.st.mute ? 0 : 1);
       city.env.poolMul = 1 - dimAmt * Math.min(0.8, kick * 3.5);
       if ((stereo.clipLevelNow || 0) > 1.05) chase.bump(Math.min(0.05, ((stereo.clipLevelNow || 0) - 1) * 0.06));
+      if (A2) { arc2.applyPose(); arc2.camera(camera, dt); if (arc2.landBump) { chase.bump(Math.min(0.6, arc2.landBump / 10)); arc2.landBump = 0; } } // the pumps pose the car last; the show camera
     } else {
       audio.engine(900, 0, state === 'drive'); audio.skid(0); if (finale.phase === 'off') city.env.poolMul = 1;
       if (state === 'title' || state === 'onboard') {
@@ -396,12 +435,21 @@ async function boot() {
     build = presetBuild(7); city30.forEach((g, i) => { if (finQ || i % 2) fans.add(g.id); }); run.mission = finQ ? 2 : 1; applyBuild();
     const g = finale.fm; if (finQ && g) { const ax = -0.55, az = 0.83; vehicle.place(g.x + ax * 7, g.z + az * 7, Math.atan2(ax, az)); stereo.st.vol = stereo.unit.maxVol; stereo.st.eq = 'MEGA BASS'; stereo.st.loud = true; stereo.apply(); }
   }
+  // arc 2 (dev): ?hyd=m5 — the gear at a milestone (m9 = maxed) · ?fans=all · ?finale2=1 — maxed, every crowd a fan, parked at the judges · ?autoplay=1 — perfect shows
+  if (A2) {
+    const hq = params.get('hyd'); if (hq) { hyd = cleanHyd(JSON.parse(JSON.stringify(MILESTONES2[Math.min(9, +hq.replace(/\D/g, ''))]))); applyBuild(); }
+    if (params.get('fans') === 'all' || params.get('finale2')) { crowds.groups.forEach((g) => { if (!g.special) fans.add(g.id); }); }
+    if (params.get('finale2')) { hyd = cleanHyd(JSON.parse(JSON.stringify(MILESTONES2[9]))); applyBuild(); const J = crowds.groups.find((g) => g.special); if (J) vehicle.place(J.x, J.z + 7, Math.PI); }
+    if (params.get('autoplay')) arc2.autoplay = true;
+    refreshGoal();
+  }
   if (volQ) { stereo.st.vol = +volQ; if (params.get('eq')) stereo.st.eq = params.get('eq'); stereo.st.loud = params.get('loud') === '1'; stereo.apply(); }
   if (jump === 'drive') {
     applyCar(); goDrive(); if ((params.get('trunk') === '1' || finQ) && build.trunk) { setTrunk(true); trunk.amt = 1; }
     if (params.get('shop')) openShopUI(params.get('shop') === 'trunk' ? null : params.get('shop'));
     if (finQ === 'go') setTimeout(() => finale.start(), 300);
   }
+  else if (sessionStorage.getItem('golsito.onboard')) { sessionStorage.removeItem('golsito.onboard'); goOnboard(); } // (New driver from chapter 2: back to chapter 1's start)
   else if (jump === 'garage') goGarage('new');
   else if (jump === 'onboard') goOnboard();
   else goTitle();

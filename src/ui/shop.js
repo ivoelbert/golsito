@@ -8,15 +8,19 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // the shelf, in groups: the general stuff on top, then subs, amps, and what feeds them
 const GROUPS = [['gear', 'Upgrades', ''], ['subs', 'Subwoofers', 'take the power · go in the trunk'], ['amps', 'Amplifiers', 'push it into the subs · go in the trunk'], ['elec', 'Batteries & caps', 'feed the amps · go in the trunk']];
 const groupOf = (p) => (p.slot !== 'grid' ? 'gear' : p.kind === 'sub' ? 'subs' : p.kind === 'amp' ? 'amps' : 'elec');
+// what a shop sells and how (arc 1's catalog by default; arc 2 passes its own, without a trunk grid)
+const CAT1 = { PARTS, SHOPS, canBuy, nextGoal, statLine, owned, groups: GROUPS, groupOf, trunk: true,
+  info: (b) => { const pw = power(b); return `Your system: <b>${fmtW(pw.closed)}</b>${pw.hasTrunk ? ` · trunk open <b>${fmtW(pw.open)}</b>` : ''}`; } };
 
-export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onClose, tab = 'buy' }) {
+export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onClose, tab = 'buy', cat = CAT1 }) {
+  const { PARTS, SHOPS, canBuy, nextGoal, statLine, owned } = cat;
   const S = shopId ? SHOPS[shopId] : null, color = S ? S.color : '#ff4fa3';
   const el = document.createElement('div'); el.className = 'screen shopscreen'; el.style.setProperty('--shop', color);
   el.innerHTML = `
     <div class="shop">
       <header>
         <div><div class="sh-name">${S ? esc(S.name) : 'Your trunk'}</div><div class="sh-tag">${S ? esc(S.tag) : 'Rearrange, rotate, sell'}</div></div>
-        ${S ? '<nav><button data-tab="buy">Shelf</button><button data-tab="trunk">Your trunk</button></nav>' : ''}
+        ${S && cat.trunk ? '<nav><button data-tab="buy">Shelf</button><button data-tab="trunk">Your trunk</button></nav>' : ''}
       </header>
       ${S ? `<p class="sh-hello">“${esc(S.hello)}”</p>` : '<p class="sh-hello"></p>'}
       <div class="sh-body"></div>
@@ -34,8 +38,7 @@ export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onCl
 
   function info() {
     roomForHud(); // (the NEXT line may have changed length)
-    const pw = power(build);
-    q('.sh-power').innerHTML = `Your system: <b>${fmtW(pw.closed)}</b>${pw.hasTrunk ? ` · trunk open <b>${fmtW(pw.open)}</b>` : ''}`;
+    q('.sh-power').innerHTML = cat.info(build);
   }
   function shelf() {
     const ids = Object.keys(PARTS).filter((id) => PARTS[id].shop === shopId && PARTS[id].price > 0), ng = nextGoal(build), next = ng && !ng.fix ? ng.id : null;
@@ -50,8 +53,8 @@ export function openShop({ shopId, build, getCash, onBuy, onSell, onChange, onCl
         <button data-buy="${id}" ${c.ok ? '' : 'disabled'}>${esc(label)}</button>
       </div>`;
     };
-    body.innerHTML = GROUPS.map(([g, title, sub]) => {
-      const mine = ids.filter((id) => groupOf(PARTS[id]) === g); if (!mine.length) return '';
+    body.innerHTML = cat.groups.map(([g, title, sub]) => {
+      const mine = ids.filter((id) => cat.groupOf(PARTS[id]) === g); if (!mine.length) return '';
       return `<h4 class="sh-group ${g}">${title}${sub ? ` <small>${sub}</small>` : ''}</h4><div class="sh-items">${mine.map(card).join('')}</div>`;
     }).join('');
     body.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {

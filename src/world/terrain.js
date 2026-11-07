@@ -167,7 +167,7 @@ function stamp() {
   for (let k = 0; k < H.length; k++) if (W[k] > 0) H[k] += (HS[k] / W[k] - H[k]) * Math.min(1, W[k]);
   // flat lots (arc 2's car-show lot): one level, soft edges, counted as pavement
   for (const f of FLATS) {
-    const y = roadBase(f.x, f.z), B = 8;
+    const y = roadBase(f.x, f.z), B = f.blend ?? 8;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const x = MAP.x0 + i * CELL, z = MAP.z0 + j * CELL, e = f.r ? Math.hypot(x - f.x, z - f.z) - f.r : Math.max(Math.abs(x - f.x) - f.w / 2, Math.abs(z - f.z) - f.d / 2); // (round lots too)
       if (e > B) continue; const k = idx(i, j);
