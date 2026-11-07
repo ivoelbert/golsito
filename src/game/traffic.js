@@ -60,7 +60,7 @@ export class Traffic {
   turnPath(c, n, ex, edir, sIn, sOut) {
     const a = lanePoint(c.r, sIn, c.dir, this.lane(c.r)), b = lanePoint(ex.r, sOut, edir, this.lane(ex.r)), pts = [];
     if (n.round) {
-      const R = PLAZA.r - 5.5, t0 = Math.atan2(a.z - n.z, a.x - n.x); let t1 = Math.atan2(b.z - n.z, b.x - n.x);
+      const R = (PLAZA?.r ?? 26) - 5.5, t0 = Math.atan2(a.z - n.z, a.x - n.x); let t1 = Math.atan2(b.z - n.z, b.x - n.x);
       while (t1 > t0 - 0.3) t1 -= Math.PI * 2; // counter-clockwise on the map = decreasing angle here
       pts.push([a.x, a.z]);
       for (let k = 1; k < 24; k++) { const t = t0 + ((t1 - t0) * k) / 24; pts.push([n.x + Math.cos(t) * R, n.z + Math.sin(t) * R]); }

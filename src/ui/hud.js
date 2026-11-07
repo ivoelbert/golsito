@@ -2,11 +2,11 @@
    SPL meter (real level of the car stereo), cash, clock, place names, toasts. */
 import { toWatts, fmtW } from '../game/loud.js';
 import { H, NX, NZ, CELL, roads, roadAt, districtAt } from '../world/terrain.js';
-import { MAP, PLAZA, STRIP, MIRADOR, FARO, DISTRICT_NAMES } from '../world/plan.js';
+import { MAP, PLACES, MAP_DOTS, MAP_TINT, drawMapExtras, DISTRICT_NAMES } from '../world/plan.js';
 import { money } from '../game/loud.js';
 
 const SCALE = 0.5; // minimap px per meter
-const TINT = { sea: [24, 34, 96], beach: [150, 120, 100], port: [70, 70, 84], barrio: [120, 60, 90], downtown: [62, 48, 88], seafront: [74, 54, 96], hills: [40, 66, 44], headland: [56, 70, 46] };
+const TINT = MAP_TINT; // per district (from the plan)
 
 function drawMap() {
   const W = Math.round((MAP.x1 - MAP.x0) * SCALE), Hh = Math.round((MAP.z1 - MAP.z0) * SCALE), c = document.createElement('canvas'); c.width = W; c.height = Hh;
@@ -14,7 +14,7 @@ function drawMap() {
   for (let py = 0; py < Hh; py++) for (let px = 0; px < W; px++) {
     const i = Math.min(NX - 2, Math.round(px / SCALE / CELL)), j = Math.min(NZ - 2, Math.round(py / SCALE / CELL)), k = j * NX + i;
     const h = H[k], shade = Math.max(0.55, Math.min(1.45, 1 - ((H[k + 1] - H[k]) + (H[k + NX] - H[k])) * 0.35));
-    const d = h < 0 ? 'sea' : districtAt(MAP.x0 + px / SCALE, MAP.z0 + py / SCALE), t = TINT[d] || TINT.downtown, lift = h < 0 ? 1 : 0.85 + Math.min(h, 60) / 120;
+    const d = h < 0 ? 'sea' : districtAt(MAP.x0 + px / SCALE, MAP.z0 + py / SCALE), t = TINT[d] || TINT.downtown || [62, 48, 88], lift = h < 0 ? 1 : 0.85 + Math.min(h, 60) / 120;
     const o = (py * W + px) * 4; img.data[o] = t[0] * shade * lift; img.data[o + 1] = t[1] * shade * lift; img.data[o + 2] = t[2] * shade * lift; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
@@ -23,9 +23,7 @@ function drawMap() {
     g.strokeStyle = r.kind === 'hill' ? '#e8d8b0' : r.kind === 'narrow' ? '#b8a8c8' : '#e4d8f0'; g.lineWidth = Math.max(2.5, r.half * 2 * SCALE);
     g.beginPath(); r.pts.forEach((p, i) => (i ? g.lineTo(X(p.x), Z(p.z)) : g.moveTo(X(p.x), Z(p.z)))); g.stroke();
   }
-  g.fillStyle = '#e4d8f0'; g.beginPath(); g.arc(X(PLAZA.x), Z(PLAZA.z), PLAZA.r * SCALE, 0, 7); g.fill();
-  g.fillStyle = '#3aa0a0'; g.beginPath(); g.arc(X(PLAZA.x), Z(PLAZA.z), PLAZA.island * SCALE, 0, 7); g.fill();
-  g.fillStyle = '#ff4fa3'; g.fillRect(X(STRIP.x - 6), Z(STRIP.z0), 12 * SCALE, (STRIP.z1 - STRIP.z0) * SCALE);
+  drawMapExtras(g, X, Z, SCALE);
   return { c, X, Z };
 }
 
@@ -87,10 +85,7 @@ export class HUD {
   setLabel(text) { if (this.el.lab.textContent !== text) this.el.lab.textContent = text; }
   toast(text, secs = 2.2) { this.el.toast.textContent = text; this.el.toast.classList.add('on'); this.toastT = secs; }
   streetAt(x, z) {
-    if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 6) return 'Plaza de la Fuente';
-    if (Math.abs(x - STRIP.x) < 12 && z > STRIP.z0 && z < STRIP.z1) return 'Pasaje Neón';
-    if (Math.hypot(x - MIRADOR.x, z - MIRADOR.z) < 40) return 'El Mirador';
-    if (Math.hypot(x - FARO.x, z - FARO.z) < 40) return 'El Faro';
+    for (const p of PLACES) if (p.at(x, z)) return p.name;
     const { road, edge } = roadAt(x, z);
     if (road && edge < 3) return road.name;
     const d = districtAt(x, z); return d === 'sea' ? '' : DISTRICT_NAMES[d] || '';
@@ -112,7 +107,7 @@ export class HUD {
     const g = this.mm, { c, X, Z } = this.map;
     g.save(); g.fillStyle = '#100a1c'; g.fillRect(0, 0, 160, 160);
     g.translate(80, 80); g.rotate(v.heading); g.drawImage(c, -X(v.x), -Z(v.z));
-    for (const [p, col] of [[MIRADOR, '#b070ff'], [FARO, '#ffffff']]) { g.fillStyle = col; g.beginPath(); g.arc(X(p.x) - X(v.x), Z(p.z) - Z(v.z), 3, 0, 7); g.fill(); }
+    for (const p of MAP_DOTS) { g.fillStyle = p.color; g.beginPath(); g.arc(X(p.x) - X(v.x), Z(p.z) - Z(v.z), 3, 0, 7); g.fill(); }
     const blink = Math.sin(performance.now() / 160) > -0.2;
     for (const m of this.marks) {
       let x = X(m.x) - X(v.x), z = Z(m.z) - Z(v.z), r = m.big ? 6 : 3.5; const L = Math.hypot(x, z);

@@ -4,7 +4,7 @@
    3. streets are graded into the terrain: flat across, soft shoulders
    heightAt() drives both rendering and physics, so the car drives on exactly what you see. */
 import * as THREE from 'three';
-import { baseHeight, districtAt, ROADS, CONNECTOR, KINDS, MAP, PLAZA, smooth } from './plan.js';
+import { baseHeight, roadBase, districtAt, ROADS, CONNECTOR, KINDS, MAP, PLAZA, smooth } from './plan.js';
 
 export const CELL = 2;
 export const NX = Math.ceil((MAP.x1 - MAP.x0) / CELL) + 1, NZ = Math.ceil((MAP.z1 - MAP.z0) / CELL) + 1;
@@ -59,7 +59,7 @@ function addRoad(def) {
 
 // 1st pass: follow the terrain, smoothed (no constraints yet)
 function profile(r) {
-  const hs = r.pts.map((p) => baseHeight(p.x, p.z));
+  const hs = r.pts.map((p) => roadBase(p.x, p.z)); // (arc 2: streets ignore the river channel, they cross it on embankments)
   smoothArr(hs, r.kind === 'hill' ? 12 : 8, 2);
   r.pts.forEach((p, i) => (p.h = hs[i])); r.pins = [];
 }
@@ -111,7 +111,7 @@ function findNodes() {
     for (const m of h.m) if (!n.members.some((q) => q.r === m.r && Math.abs(q.s - m.s) < 14)) n.members.push(m);
   }
   for (const n of nodes) {
-    n.round = Math.hypot(n.x - PLAZA.x, n.z - PLAZA.z) < 10;
+    n.round = !!PLAZA && Math.hypot(n.x - PLAZA.x, n.z - PLAZA.z) < 10;
     if (n.round) { n.x = PLAZA.x; n.z = PLAZA.z; }
     n.y = n.members.reduce((a, m) => a + roadPoint(m.r, m.s).h, 0) / n.members.length;
     // each road stops where the widest OTHER road's edge is (so a street stops at an avenue's edge and vice versa)
@@ -123,6 +123,7 @@ function findNodes() {
 }
 
 function connector() {
+  if (!CONNECTOR) return;
   const A = roads.find((r) => r.name === CONNECTOR.a), B = roads.find((r) => r.name === CONNECTOR.b);
   let best = null;
   for (let i = 0; i < A.pts.length; i += 8) for (let j = 0; j < B.pts.length; j += 8) {
@@ -144,7 +145,7 @@ function connector() {
 function stamp() {
   const W = new Float32Array(NX * NZ), HS = new Float32Array(NX * NZ);
   for (const r of roads) {
-    const B = r.kind === 'hill' ? 14 : r.kind === 'narrow' ? 7 : 10, R = r.half + 1.5 + B, best = new Map();
+    const B = r.K.blend ?? (r.kind === 'hill' ? 14 : r.kind === 'narrow' ? 7 : 10), R = r.half + 1.5 + B, best = new Map();
     for (let k = 0; k < r.pts.length - 1; k++) {
       const a = r.pts[k], b = r.pts[k + 1], sx = b.x - a.x, sz = b.z - a.z, L2 = sx * sx + sz * sz || 1;
       const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - R - MAP.x0) / CELL)), i1 = Math.min(NX - 1, Math.ceil((Math.max(a.x, b.x) + R - MAP.x0) / CELL));
@@ -164,6 +165,7 @@ function stamp() {
   }
   for (let k = 0; k < H.length; k++) if (W[k] > 0) H[k] += (HS[k] / W[k] - H[k]) * Math.min(1, W[k]);
   // the plaza is one flat disc
+  if (!PLAZA) return;
   const pr = PLAZA.r + 10;
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const x = MAP.x0 + i * CELL, z = MAP.z0 + j * CELL, d = Math.hypot(x - PLAZA.x, z - PLAZA.z);

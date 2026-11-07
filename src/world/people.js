@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { PS1 } from '../engine/ps1.js';
 import { ASSETS } from '../engine/assets.js';
 import { heightAt, roadAt, slopeAt, districtAt, roads } from './terrain.js';
-import { PLAZA, MIRADOR, FARO, STRIP, ALTO, coastX } from './plan.js';
+import { PLAZA, MIRADOR, FARO, STRIP, ALTO, coastX, ARC } from './plan.js';
 import { atDistance, fmtW, niceMoney } from '../game/loud.js';
 import { MILESTONE_W } from '../game/parts.js';
 
@@ -79,8 +79,8 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
 
   /* ---------- where they hang out (each spot is nudged to the nearest clear sidewalk) ---------- */
   const shore = (z, off) => [coastX(z) + off, z];
-  const antennaRoad = roads.find((r) => r.name === 'Subida Barrio Alto'), aEnd = antennaRoad.pts[antennaRoad.pts.length - 1];
-  const SPOTS = [
+  const antennaRoad = roads.find((r) => r.name === 'Subida Barrio Alto'), aEnd = antennaRoad?.pts[antennaRoad.pts.length - 1];
+  const SPOTS = ARC === 2 ? [] : [ // (arc 2's crowds come later)
     ['surfers', ...shore(-230, 16)], ['surfers', ...shore(-20, 18)], ['surfers', ...shore(150, 16)],
     ['turistas', ...shore(-150, 31)], ['turistas', ...shore(90, 31)], ['turistas', FARO.x + 14, FARO.z + 12],
     ['abuelas', -150, -240], ['abuelas', -64, -314], ['abuelas', ...shore(-60, 31)],

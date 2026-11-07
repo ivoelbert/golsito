@@ -45,6 +45,8 @@ const PS1_ = {};
       uGround: { value: new T.Color(o.ground ?? 0x140a18) },
       uFogColor: { value: new T.Color(o.fogColor ?? 0x2a1040) },
       uFogNear: { value: o.fogNear ?? 20 }, uFogFar: { value: o.fogFar ?? 140 }, uFogMul: { value: 1 },
+      // the sun (arc 2's daylight; black = none): a directional light, half-Lambert so shade sides aren't pitch black
+      uSunDir: { value: new T.Vector3(...(o.sunDir || [0.5, 0.8, 0.3])).normalize() }, uSunCol: { value: new T.Color(o.sunColor ?? 0x000000) },
       uQuake: { value: new T.Vector4(0, 0, 0, 0) }, // the finale: (seconds since it started, intensity 0..1, epicenter x, z)
       uGlowMul: { value: 1 },                       // dims every light source at once (the city's power failing)
     };
@@ -71,7 +73,7 @@ const PS1_ = {};
   #define MAXL ${MAXL}
   uniform vec2 uRes; uniform float uJitter; uniform float uAffine;
   uniform vec3 uLightPos[MAXL]; uniform vec3 uLightCol[MAXL]; uniform float uLightRange[MAXL];
-  uniform vec3 uAmbient; uniform vec3 uSky; uniform vec3 uGround;
+  uniform vec3 uAmbient; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uSunDir; uniform vec3 uSunCol;
   uniform float uFogNear; uniform float uFogFar; uniform float uFogMul;
   uniform vec2 uUvOff; uniform vec2 uUvScale; uniform float uSpec;
   uniform vec4 uQuake; uniform float uQuakeOn;
@@ -115,6 +117,7 @@ const PS1_ = {};
     vec3 n = normalize(mat3(modelMatrix) * ln);
     vec3 V = normalize(wp.xyz - cameraPosition);
     vec3 L = uAmbient + mix(uGround, uSky, n.y * 0.5 + 0.5);
+    float sd = dot(n, uSunDir); L += uSunCol * max(sd * 0.8 + 0.2, 0.0) * (sd > 0.0 ? 1.0 : 0.55);
     vec3 Sp = vec3(0.0);
     for (int i = 0; i < MAXL; i++) {
       vec3 d = uLightPos[i] - wp.xyz; float dist = length(d) + 1e-4;
