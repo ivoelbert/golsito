@@ -7,7 +7,7 @@ import { ASSETS } from '../engine/assets.js';
 import { mergeStatic } from '../engine/merge.js';
 import { makeDaySky } from './sky.js';
 import { buildTerrain, roads, nodes, roadPoint, roadAt, heightAt, slopeAt, districtAt } from './terrain.js';
-import { PIER, RIVER, CHANNEL, riverDist, coastX, SIGN, OBSERVATORY, LOT, BOUNDS, hideGround, baseHeight } from './plan2.js';
+import { PIER, RIVER, CHANNEL, riverDist, coastX, SIGN, OBSERVATORY, SUMMIT, LOT, BOUNDS, hideGround, baseHeight } from './plan2.js';
 import { buildGround } from './ground.js';
 import { buildRoads } from './roads.js';
 import { makeProps } from './props.js';
@@ -40,7 +40,7 @@ export function buildCity2() {
     const h = new T.Mesh(headGeo, headMat); h.position.set(-2.5, 8.15, 0); g.add(h);
     (parent || chunk(x, z).g).add(g); col.circle(x, z, 0.25);
   }
-  const ctx = { e, A, col, streaks, chunk, bchunk, addBuilding: () => {}, lamp, PS1, day: true, hasLot: (x, z) => Math.hypot(x - OBSERVATORY.x, z - OBSERVATORY.z) < 30 };
+  const ctx = { e, A, col, streaks, chunk, bchunk, addBuilding: () => {}, lamp, PS1, day: true, hasLot: (x, z) => Math.hypot(x - SUMMIT.x, z - SUMMIT.z) < SUMMIT.r + 8 }; // (the hill road ends in the summit roundabout: no turnaround circle)
   const P = makeProps(ctx);
 
   /* ---------- ground: lawns, sand, sidewalks, the concrete channel, dry golden hills ---------- */
@@ -138,10 +138,67 @@ export function buildCity2() {
     scene.add(mergeStatic(g)); }
 
   /* ---------- the observatory on top of El Cerro ---------- */
-  { const ox = OBSERVATORY.x + 12, oz = OBSERVATORY.z - 12, y = heightAt(ox, oz) - 0.3, g = new T.Group(), dome = cm('o2dome', { color: 0x6a7480, spec: 0.5 });
+  { const ox = OBSERVATORY.x, oz = OBSERVATORY.z, y = heightAt(ox, oz) - 0.3, g = new T.Group(), dome = cm('o2dome', { color: 0x6a7480, spec: 0.5 });
     const body = new T.Mesh(new T.BoxGeometry(30, 8, 12), white); body.position.set(ox, y + 4, oz); g.add(body);
     for (const [dx, r] of [[0, 6.2], [-13, 3.4], [13, 3.4]]) { const b = new T.Mesh(new T.CylinderGeometry(r, r, 3, 16), white); b.position.set(ox + dx, y + 9.5, oz); g.add(b); const d = new T.Mesh(new T.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), dome); d.position.set(ox + dx, y + 11, oz); g.add(d); }
     scene.add(mergeStatic(g)); col.box(ox - 15, oz - 6, ox + 15, oz + 6); }
+
+  /* ---------- the summit: a roundabout around La Llanta de Oro, lowriders parked all around it ---------- */
+  { const S = SUMMIT, y = heightAt(S.x, S.z), g = new T.Group();
+    // the paved ring + the island (grass, a curb, palms)
+    const ringTex = PS1.tex(A.cv(64, 64, (q) => { q.fillStyle = '#5c5a60'; q.fillRect(0, 0, 64, 64); for (let i = 0; i < 500; i++) { q.fillStyle = A.pick(rnd, ['#525056', '#68666c', '#5e5c62']); q.fillRect((rnd() * 64) | 0, (rnd() * 64) | 0, 1, 1); } }));
+    const disc = new T.Mesh(new T.CircleGeometry(S.r, 48).rotateX(-Math.PI / 2), cm('sm_ring', { map: ringTex, rx: 1 / 4, ry: 1 / 4, po: 2 })); disc.position.set(S.x, y + 0.06, S.z); g.add(disc);
+    const island = new T.Mesh(new T.CylinderGeometry(S.island, S.island, 0.35, 32), cm('sm_grass', { color: 0x6aa84a })); island.position.set(S.x, y + 0.17, S.z); g.add(island);
+    const curb = new T.Mesh(new T.CylinderGeometry(S.island + 0.3, S.island + 0.3, 0.3, 32, 1, true), cm('sm_curb', { color: 0xe8e4dc, side: T.DoubleSide })); curb.position.set(S.x, y + 0.15, S.z); g.add(curb);
+    const ped = new T.Mesh(new T.BoxGeometry(3.2, 2, 2.4), cm('sm_ped', { color: 0xd8d0c0 })); ped.position.set(S.x, y + 1.2, S.z); g.add(ped);
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.6, pl = A.palm(e, 9 + rnd() * 3, 900 + k); pl.position.set(S.x + Math.cos(a) * (S.island - 2.5), y + 0.3, S.z + Math.sin(a) * (S.island - 2.5)); g.add(pl); }
+    // papel picado: strings of little flags from a pole in the middle out to posts around the edge
+    const pole = new T.Mesh(new T.CylinderGeometry(0.12, 0.15, 13, 6), lampMat); pole.position.set(S.x + 3.5, y + 6.5, S.z); g.add(pole);
+    const flagM = cm('sm_flag', { vertexColors: true, side: T.DoubleSide }), FC = ['#ff4fa3', '#ffd84a', '#3ac8c0', '#7ad070', '#ff8a2a', '#b07ae0', '#e84a4a'];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + 0.2, ex = S.x + Math.cos(a) * (S.r + 1), ez = S.z + Math.sin(a) * (S.r + 1);
+      const post = new T.Mesh(new T.CylinderGeometry(0.1, 0.12, 6, 5), lampMat); post.position.set(ex, y + 3, ez); g.add(post); col.circle(ex, ez, 0.3);
+      const ax = S.x + 3.5, az = S.z, ay = y + 12.8;
+      for (let i = 1; i < 16; i++) {
+        const t = i / 16, fx = ax + (ex - ax) * t, fz = az + (ez - az) * t, fy = ay + (y + 5.8 - ay) * t - Math.sin(t * Math.PI) * 1.6;
+        const f = new T.Mesh(A.tint(new T.PlaneGeometry(0.7, 0.55), FC[(i + k) % FC.length]), flagM); f.position.set(fx, fy - 0.3, fz); f.rotation.y = -a + Math.PI / 2; g.add(f);
+      }
+    }
+    scene.add(mergeStatic(g)); col.circle(S.x, S.z, S.island + 0.4);
+    // La Llanta de Oro: a giant golden wire wheel on the pedestal, turning slowly
+    const gold = cm('sm_gold', { color: 0xf2c440, emap: A.TX.gloss, emBoost: 0.5, spec: 0.9 }), chrome = cm('sm_chrome', { color: 0xdcdce4, emap: A.TX.gloss, emBoost: 0.6, spec: 1 });
+    const wheel = new T.Group(); wheel.position.set(S.x, y + 7.2, S.z);
+    { const w = new T.Group(), R = 4.6;
+      w.add(new T.Mesh(new T.TorusGeometry(R, 0.42, 6, 32), gold));
+      w.add(new T.Mesh(new T.TorusGeometry(R - 0.5, 0.18, 4, 32), chrome));
+      w.add(new T.Mesh(new T.CylinderGeometry(0.9, 1.1, 1.2, 12).rotateX(Math.PI / 2), chrome));
+      for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2, sp = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, R - 0.8, 3), gold); sp.position.set(Math.cos(a) * (R - 0.4) / 2, Math.sin(a) * (R - 0.4) / 2, (k % 2 ? 0.25 : -0.25)); sp.rotation.z = a - Math.PI / 2; sp.rotation.x = k % 2 ? 0.08 : -0.08; w.add(sp); }
+      for (let k = 0; k < 3; k++) { const ear = new T.Mesh(new T.BoxGeometry(0.35, 1.6, 0.3), gold); ear.rotation.z = (k / 3) * Math.PI * 2; ear.position.z = 0.7; ear.translateY(0.9); w.add(ear); }
+      wheel.add(mergeStatic(w)); }
+    scene.add(wheel); updaters.push((t) => { wheel.rotation.z = t * 0.25; });
+    // the lowriders: long, low, candy paint, whitewalls and gold wire rims; some showing off (front up, one on three wheels)
+    const CANDY2 = [0x8a0a2a, 0x0a6a8a, 0x5a1a8a, 0xd8a020, 0x1a7a3a, 0xe8e8f0, 0x101018, 0xc84a1a, 0x2a3aa8];
+    const wall = cm('lr_wall', { color: 0xf4f2ec }), tireM = cm('lr_tire', { color: 0x141216 }), glassM = cm('lr_glass', { color: 0x10141c, emap: A.TX.gloss, emBoost: 0.6 });
+    const lowrider = (color) => {
+      const c = new T.Group(), paint = cm('lr' + color, { color, emap: A.TX.gloss, emBoost: 0.55, spec: 0.8 });
+      const body = new T.Mesh(new T.BoxGeometry(2.05, 0.62, 5.9), paint); body.position.y = 0.6; c.add(body);
+      const cab = new T.Mesh(new T.BoxGeometry(1.8, 0.55, 2.4), glassM); cab.position.set(0, 1.18, 0.35); c.add(cab);
+      const roof = new T.Mesh(new T.BoxGeometry(1.84, 0.08, 2.1), rnd() < 0.4 ? wall : paint); roof.position.set(0, 1.48, 0.4); c.add(roof);
+      for (const z of [-2.98, 2.98]) { const b = new T.Mesh(new T.BoxGeometry(2.1, 0.22, 0.12), chrome); b.position.set(0, 0.42, z); c.add(b); }
+      for (const [x, z] of [[-0.98, 1.85], [0.98, 1.85], [-0.98, -1.85], [0.98, -1.85]]) {
+        const t = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 0.22, 10).rotateZ(Math.PI / 2), tireM); t.position.set(x, 0.34, z); c.add(t);
+        const ww = new T.Mesh(new T.CylinderGeometry(0.27, 0.27, 0.23, 10).rotateZ(Math.PI / 2), wall); ww.position.set(x, 0.34, z); c.add(ww);
+        const rim = new T.Mesh(new T.CylinderGeometry(0.19, 0.19, 0.25, 8).rotateZ(Math.PI / 2), gold); rim.position.set(x, 0.34, z); c.add(rim);
+      }
+      return c;
+    };
+    const entry = Math.atan2(-501 - S.z, 14 - S.x); // where the hill road comes in: keep it clear
+    for (let k = 0; k < 14; k++) {
+      const a = entry + 0.5 + (k / 14) * (Math.PI * 2 - 1.0), cx = S.x + Math.cos(a) * (S.r - 4), cz = S.z + Math.sin(a) * (S.r - 4);
+      const car = lowrider(CANDY2[k % CANDY2.length]), lot = new T.Group(); lot.position.set(cx, y + 0.05, cz); lot.rotation.y = Math.atan2(S.x - cx, S.z - cz) + Math.PI; // nose to the island
+      const pose = k % 4; if (pose === 1) { car.rotation.x = 0.16; car.position.y = 0.5; } else if (pose === 3) { car.rotation.x = 0.12; car.rotation.z = 0.12; car.position.y = 0.45; }
+      lot.add(car); scene.add(mergeStatic(lot)); col.circle(cx, cz, 1.6);
+    } }
 
   /* ---------- Los Pozos: pumpjacks (they rock) and tanks ---------- */
   const pumps = [];

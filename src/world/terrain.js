@@ -169,7 +169,7 @@ function stamp() {
   for (const f of FLATS) {
     const y = roadBase(f.x, f.z), B = 8;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-      const x = MAP.x0 + i * CELL, z = MAP.z0 + j * CELL, ex = Math.abs(x - f.x) - f.w / 2, ez = Math.abs(z - f.z) - f.d / 2, e = Math.max(ex, ez);
+      const x = MAP.x0 + i * CELL, z = MAP.z0 + j * CELL, e = f.r ? Math.hypot(x - f.x, z - f.z) - f.r : Math.max(Math.abs(x - f.x) - f.w / 2, Math.abs(z - f.z) - f.d / 2); // (round lots too)
       if (e > B) continue; const k = idx(i, j);
       H[k] += (y - H[k]) * (1 - smooth(0, B, e)); if (e < 0) RD[k] = Math.min(RD[k], -1);
     }

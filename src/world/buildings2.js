@@ -6,7 +6,7 @@
      Centro:              a few taller blocks with window grids · industrial zone: big warehouses with roll-up doors */
 import * as THREE from 'three';
 import { roads, nodes, roadPoint, roadAt, heightAt, districtAt } from './terrain.js';
-import { riverDist, CHANNEL, LOT, BOUNDS, onPier, SIGN } from './plan2.js';
+import { riverDist, CHANNEL, LOT, BOUNDS, onPier, SIGN, SUMMIT } from './plan2.js';
 
 const T = THREE;
 const PASTEL = ['#f2e2c4', '#f6d2b8', '#e8c8a8', '#d8e8d0', '#f4e8d8', '#e8d0d8', '#cfe2e8', '#f2dca0', '#e0b8a0', '#ffffff', '#d4c4b0', '#bcd8c4'];
@@ -136,7 +136,7 @@ export function buildBuildings2(ctx, P) {
   const offRoad = (x, z, m) => roadAt(x, z).edge > m;
   const nodeNear = (r, s, pad) => nodes.some((n) => n.members.some((m) => m.r === r && Math.abs(m.s - s) < m.clear + pad));
   const ok = (x, z) => x > BOUNDS.x0 + 5 && x < BOUNDS.x1 - 5 && z > BOUNDS.z0 + 5 && z < BOUNDS.z1 - 5 && riverDist(x, z) > CHANNEL.floor + CHANNEL.bank + 5 && !onPier(x, z)
-    && !(Math.abs(x - LOT.x) < LOT.w / 2 + 8 && Math.abs(z - LOT.z) < LOT.d / 2 + 8) && !(Math.abs(x - SIGN.x) < 95 && Math.abs(z - SIGN.z) < 30);
+    && !(Math.abs(x - LOT.x) < LOT.w / 2 + 8 && Math.abs(z - LOT.z) < LOT.d / 2 + 8) && !(Math.abs(x - SIGN.x) < 95 && Math.abs(z - SIGN.z) < 30) && Math.hypot(x - SUMMIT.x, z - SUMMIT.z) > SUMMIT.r + 40;
   // what goes along a road here: [builder, frontage width, depth, setback] or null
   function kindFor(r, x, z) {
     const d = districtAt(x, z);
