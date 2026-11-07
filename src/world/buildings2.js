@@ -29,10 +29,11 @@ export function buildBuildings2(ctx, P) {
   const wall = cm('b2stucco', { map: stuccoTex, vertexColors: true, rx: 1 / 3, ry: 1 / 3 });
   const grid = cm('b2grid', { map: gridTex, vertexColors: true });
   const flat = cm('b2flat', { vertexColors: true });
-  const glass = cm('b2glass', { color: 0x2e4a66, spec: 0.6 }), dark = cm('b2dark', { color: 0x2a2420 });
+  // (no two faces may share a plane: z-fighting. Things stuck on walls also get a polygon offset, po)
+  const glass = cm('b2glass', { color: 0x2e4a66, spec: 0.6, po: 1 }), dark = cm('b2dark', { color: 0x2a2420, po: 1 });
   const sign = (text, bg, fg, font = 'bold 26px "Russo One", sans-serif', w = 256, h = 48) => {
     const k = 'b2sign' + text + bg + fg;
-    return cm(k, { map: ctx.PS1.tex(cv(w, h, (g) => {
+    return cm(k, { po: 2, map: ctx.PS1.tex(cv(w, h, (g) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
       let fs = parseInt(font.match(/(\d+)px/)[1], 10); while (fs > 10 && (g.measureText(text).width > w - 14)) { fs -= 2; g.font = font.replace(/\d+px/, fs + 'px'); }
       g.fillText(text, w / 2, h / 2 + 1);
@@ -46,7 +47,7 @@ export function buildBuildings2(ctx, P) {
     g.fillStyle = P2[2]; for (let x = 0; x < 96; x += 12) { g.beginPath(); g.moveTo(x, 48); g.quadraticCurveTo(x + 6, 30 + r() * 6, x + 12, 48); g.fill(); }
     g.fillStyle = P2[3]; g.fillRect(0, 40, 96, 8);
     for (let i = 0; i < 2; i++) { const x = 10 + r() * 76; g.fillRect(x, 14, 2, 26); for (let a = 0; a < 5; a++) { g.beginPath(); g.moveTo(x + 1, 14); g.lineTo(x + 1 + Math.cos(a * 1.3) * 9, 14 + Math.sin(a * 1.3) * 4 - 2); g.lineWidth = 2; g.strokeStyle = P2[3]; g.stroke(); } }
-  }), { clamp: true }) }));
+  }), { clamp: true }), po: 2 }));
   const awningTex = (c) => cm('b2awn' + c, { map: ctx.PS1.tex(cv(16, 8, (g) => { for (let x = 0; x < 16; x += 4) { g.fillStyle = x % 8 ? '#ffffff' : c; g.fillRect(x, 0, 4, 8); } })) });
   const fenceMat = cm('b2fence', { map: ctx.PS1.tex(cv(16, 16, (g) => { g.clearRect(0, 0, 16, 16); g.strokeStyle = '#b0b4b8'; for (let i = -16; i < 32; i += 4) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 16); g.stroke(); g.beginPath(); g.moveTo(i + 16, 0); g.lineTo(i, 16); g.stroke(); } })), alphaTest: 0.5, side: T.DoubleSide, rx: 1 / 2, ry: 1 / 2 });
 
@@ -65,10 +66,15 @@ export function buildBuildings2(ctx, P) {
   function house(w, d, front) {
     const g = new T.Group(), h = 3.1 + rnd() * 0.7, c = pick(PASTEL), flatRoof = rnd() < 0.3;
     g.add(wbox(w, h, d, wall, c, 0, h / 2, 0));
-    if (flatRoof) { g.add(box(w + 0.3, 0.7, d + 0.3, flat, c, 0, h + 0.35, 0)); g.add(box(w - 0.6, 0.12, d - 0.6, flat, '#8a8478', 0, h + 0.62, 0)); for (let x = -w / 2 + 1; x < w / 2 - 0.5; x += 1.2) g.add(box(0.5, 0.25, 0.5, flat, '#b5583a', x, h + 0.6, d / 2 + 0.1)); }
+    if (flatRoof) {
+      g.add(box(w - 0.3, 0.1, d - 0.3, flat, '#8a8478', 0, h + 0.05, 0));                                    // the roof, inside the parapet
+      for (const sz of [1, -1]) g.add(box(w + 0.3, 0.7, 0.3, flat, c, 0, h + 0.35, sz * (d / 2 - 0.0)));     // parapet, front + back
+      for (const sx of [1, -1]) g.add(box(0.28, 0.66, d - 0.32, flat, c, sx * (w / 2 - 0.0), h + 0.33, 0));  // + sides (a bit thinner and lower: no shared faces)
+      for (let x = -w / 2 + 1; x < w / 2 - 0.5; x += 1.2) g.add(box(0.5, 0.25, 0.5, flat, '#b5583a', x, h + 0.66, d / 2 + 0.12));
+    }
     else { const rh = 1.6 + rnd() * 0.8, roof = hip(w + 1, d + 1, rh, pick(ROOFS)); roof.position.y = h + rh / 2; g.add(roof); }
     const fz = d / 2 + 0.03, garage = rnd() < 0.75, gx = (rnd() < 0.5 ? -1 : 1) * (w / 2 - 2.1);
-    if (garage) { g.add(box(3, 2.3, 0.08, flat, pick(['#f2f0e8', '#e8e0d0', '#d8d0c0']), gx, 1.15, fz)); for (let y = 0.5; y < 2.3; y += 0.5) g.add(box(3, 0.04, 0.1, flat, '#b8b0a0', gx, y, fz + 0.02)); }
+    if (garage) { g.add(box(3, 2.3, 0.08, flat, pick(['#f2f0e8', '#e8e0d0', '#d8d0c0']), gx, 1.15, fz)); for (let y = 0.5; y < 2.3; y += 0.5) g.add(box(3, 0.04, 0.1, flat, '#b8b0a0', gx, y, fz + 0.06)); }
     const dx = garage ? -gx * 0.35 : 0; g.add(box(1, 2.1, 0.08, dark, null, dx, 1.05, fz));
     for (const wx of [dx - 2.2, dx + 2.2]) if (Math.abs(wx - (garage ? gx : 99)) > 2.2 && Math.abs(wx) < w / 2 - 0.8) { g.add(box(1.5, 1.2, 0.06, glass, null, wx, 1.6, fz)); g.add(box(1.7, 0.12, 0.1, flat, '#ffffff', wx, 0.95, fz)); }
     // driveway to the street, lawn stuff, a fence
@@ -81,16 +87,17 @@ export function buildBuildings2(ctx, P) {
     return { g, h: h + 2 };
   }
   function shop(w, d, _setback, names = SHOPS) {
-    const g = new T.Group(), h = 4.6 + rnd() * 2.6, c = pick(BRIGHT), fz = d / 2;
+    const g = new T.Group(), h = 4.6 + rnd() * 2.6, c = pick(BRIGHT);
     g.add(wbox(w, h, d, wall, pick(PASTEL), 0, h / 2, 0));
-    g.add(wbox(w, h + 1.4, 0.4, wall, c, 0, (h + 1.4) / 2, fz - 0.2));              // the false front
-    g.add(box(w - 1.2, 2.4, 0.06, glass, null, 0, 1.4, fz + 0.03));
-    g.add(box(1.4, 2.3, 0.08, dark, null, (rnd() - 0.5) * (w - 4), 1.15, fz + 0.06));
+    g.add(wbox(w + 0.4, h + 1.4, 0.5, wall, c, 0, (h + 1.4) / 2, d / 2 + 0.15));     // the false front: proud of the body and wider (no shared faces)
+    const fz = d / 2 + 0.4;                                                           // its face: everything below sits in front of it
+    g.add(box(w - 1.2, 2.4, 0.06, glass, null, 0, 1.4, fz + 0.04));
+    g.add(box(1.4, 2.3, 0.08, dark, null, (rnd() - 0.5) * (w - 4), 1.15, fz + 0.09));
     const sg = plane(Math.min(w - 1, 11), 1.6, sign(pick(names), pick(['#ffffff', '#1a1a2a', '#ffe84a', '#e84a4a', '#2a6ad0']), pick(['#e8322a', '#ffffff', '#1a1a2a', '#ffd84a'])));
-    sg.position.set(0, h - 0.4, fz + 0.03); g.add(sg);
-    if (rnd() < 0.6) { const aw = new T.Mesh(new T.BoxGeometry(w - 0.8, 0.08, 1.6), awningTex(pick(['#e84a4a', '#2a8a5a', '#2a6ad0', '#f2a02a']))); aw.position.set(0, 2.9, fz + 0.8); aw.rotation.x = 0.25; g.add(aw); }
+    sg.position.set(0, h - 0.4, fz + 0.06); g.add(sg);
+    if (rnd() < 0.6) { const aw = new T.Mesh(new T.BoxGeometry(w - 0.8, 0.08, 1.6), awningTex(pick(['#e84a4a', '#2a8a5a', '#2a6ad0', '#f2a02a']))); aw.position.set(0, 2.9, fz + 0.86); aw.rotation.x = 0.25; g.add(aw); }
     for (let k = 0; k < 2; k++) if (rnd() < 0.5) g.add(box(1.4, 0.8, 1.2, flat, '#c8c8c0', (rnd() - 0.5) * (w - 3), h + 0.4, (rnd() - 0.5) * (d - 3))); // a/c units
-    if (rnd() < 0.35) { const m = plane(d - 1, h - 0.6, pick(MURALS)), s = rnd() < 0.5 ? 1 : -1; m.position.set(s * (w / 2 + 0.03), (h - 0.6) / 2 + 0.3, 0); m.rotation.y = s * Math.PI / 2; g.add(m); }
+    if (rnd() < 0.35) { const m = plane(d - 1, h - 0.6, pick(MURALS)), s = rnd() < 0.5 ? 1 : -1; m.position.set(s * (w / 2 + 0.06), (h - 0.6) / 2 + 0.3, -0.4); m.rotation.y = s * Math.PI / 2; g.add(m); }
     return { g, h: h + 1.4 };
   }
   function apartments(w, d) {
@@ -98,9 +105,9 @@ export function buildBuildings2(ctx, P) {
     g.add(wbox(w, h - 3, d, wall, c, 0, 3 + (h - 3) / 2, 0));                          // upstairs over the carports
     for (let x = -w / 2 + 0.3; x <= w / 2 - 0.2; x += (w - 0.6) / 3) g.add(box(0.4, 3, 0.4, flat, c, x, 1.5, fz - 0.4));
     g.add(box(w - 0.4, 3, d - 1.5, dark, null, 0, 1.5, -0.8));
-    for (let x = -w / 2 + 2; x < w / 2 - 1; x += 3.2) g.add(box(1.6, 1.2, 0.06, glass, null, x, 4.9, fz + 0.03));
+    for (let x = -w / 2 + 2; x < w / 2 - 1; x += 3.2) g.add(box(1.6, 1.0, 0.06, glass, null, x, 5.3, fz + 0.04));
     const nm = plane(5.5, 1.3, sign(pick(APTS), c, pick(['#e8322a', '#2a6ad0', '#1a1a2a', '#e84a8a']), '44px "Yellowtail", cursive'));
-    nm.position.set(-w / 4, 4.2, fz + 0.04); g.add(nm);
+    nm.position.set(-w / 4, 3.85, fz + 0.06); g.add(nm);
     return { g, h };
   }
   function tower(w, d) {
@@ -115,7 +122,7 @@ export function buildBuildings2(ctx, P) {
     const g = new T.Group(), h = 7.5 + rnd() * 3.5, c = pick(['#d8d4cc', '#c8c0b0', '#b8c4cc', '#e0d8c8', '#a8b0b8']);
     g.add(wbox(w, h, d, tinMat, c, 0, h / 2, 0, 4));
     for (let x = -w / 2 + 4; x < w / 2 - 3; x += 6) g.add(box(4, 4.2, 0.08, flat, '#e8e8e0', x, 2.1, d / 2 + 0.03));
-    if (rnd() < 0.7) { const sg = plane(10, 1.5, sign(pick(['BODEGA', 'HIDRÁULICA INDUSTRIAL', 'TRANSPORTES', 'METALES', 'RECICLADORA', 'PALLETS']), '#ffffff', '#2a3a6a')); sg.position.set(0, h - 1.2, d / 2 + 0.03); g.add(sg); }
+    if (rnd() < 0.7) { const sg = plane(10, 1.5, sign(pick(['BODEGA', 'HIDRÁULICA INDUSTRIAL', 'TRANSPORTES', 'METALES', 'RECICLADORA', 'PALLETS']), '#ffffff', '#2a3a6a')); sg.position.set(0, h - 1.2, d / 2 + 0.12); g.add(sg); }
     return { g, h };
   }
   function motel(w, d) {
@@ -125,8 +132,8 @@ export function buildBuildings2(ctx, P) {
     for (let x = -w / 2 + 1.8; x < w / 2 - 1; x += 3.6) for (const y of [1.05, 4.15]) { g.add(box(0.9, 2.1, 0.06, flat, pick(['#2a8a8a', '#e84a4a', '#2a6ad0']), x, y, fz + 0.03)); g.add(box(1.2, 1, 0.06, glass, null, x + 1.4, y + 0.3, fz + 0.03)); }
     // the tall pole sign
     const px = w / 2 + 2; g.add(box(0.5, 9, 0.5, flat, '#e8e8e0', px, 4.5, fz + 4));
-    const sg = plane(6, 2.6, sign(pick(MOTELS), '#e8322a', '#ffffff', 'bold 30px "Russo One", sans-serif', 256, 96)); sg.position.set(px, 9.5, fz + 4.3); g.add(sg);
-    const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = fz + 3.7; g.add(sg2);
+    const sg = plane(6, 2.6, sign(pick(MOTELS), '#e8322a', '#ffffff', 'bold 30px "Russo One", sans-serif', 256, 96)); sg.position.set(px, 9.5, fz + 4.4); g.add(sg);
+    const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = fz + 3.6; g.add(sg2);
     return { g, h };
   }
 

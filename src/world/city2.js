@@ -118,7 +118,7 @@ export function buildCity2() {
     for (const sd of [1, -1]) {
       const px = cx + ux * off * sd, pz = cz + uz * off * sd, fy = baseHeight(px + ux * 4 * sd, pz + uz * 4 * sd), H = roadY + 1 - fy, g = new T.Group();
       const w = new T.Mesh(new T.BoxGeometry(span, H, 1.2), conc); w.position.set(0, fy + H / 2, 0); g.add(w);
-      for (const q of [-9, 0, 9]) { const o = new T.Mesh(new T.BoxGeometry(6, 3.6, 0.2), hole); o.position.set(q, fy + 1.8, sd * 0.62 * Math.sign(ux * -tz + uz * tx || 1)); g.add(o); }
+      for (const q of [-9, 0, 9]) { const o = new T.Mesh(new T.BoxGeometry(6, 3.6, 0.2), hole); o.position.set(q, fy + 1.8, sd * 0.68 * Math.sign(ux * -tz + uz * tx || 1)); g.add(o); }
       g.position.set(px, 0, pz); g.rotation.y = -Math.atan2(tz, tx); chunk(px, pz).g.add(g);
       col.seg(px - tx * span / 2, pz - tz * span / 2, px + tx * span / 2, pz + tz * span / 2, 0.8);
     }
@@ -147,7 +147,7 @@ export function buildCity2() {
   { const S = SUMMIT, y = heightAt(S.x, S.z), g = new T.Group();
     // the paved ring + the island (grass, a curb, palms)
     const ringTex = PS1.tex(A.cv(64, 64, (q) => { q.fillStyle = '#5c5a60'; q.fillRect(0, 0, 64, 64); for (let i = 0; i < 500; i++) { q.fillStyle = A.pick(rnd, ['#525056', '#68666c', '#5e5c62']); q.fillRect((rnd() * 64) | 0, (rnd() * 64) | 0, 1, 1); } }));
-    const disc = new T.Mesh(new T.CircleGeometry(S.r, 48).rotateX(-Math.PI / 2), cm('sm_ring', { map: ringTex, rx: 1 / 4, ry: 1 / 4, po: 2 })); disc.position.set(S.x, y + 0.06, S.z); g.add(disc);
+    const disc = new T.Mesh(new T.CircleGeometry(S.r, 48).rotateX(-Math.PI / 2), cm('sm_ring', { map: ringTex, rx: 1 / 4, ry: 1 / 4, po: 3 })); disc.position.set(S.x, y + 0.1, S.z); g.add(disc); // (above the hill road's end, which runs onto it)
     const island = new T.Mesh(new T.CylinderGeometry(S.island, S.island, 0.35, 32), cm('sm_grass', { color: 0x6aa84a })); island.position.set(S.x, y + 0.17, S.z); g.add(island);
     const curb = new T.Mesh(new T.CylinderGeometry(S.island + 0.3, S.island + 0.3, 0.3, 32, 1, true), cm('sm_curb', { color: 0xe8e4dc, side: T.DoubleSide })); curb.position.set(S.x, y + 0.15, S.z); g.add(curb);
     const ped = new T.Mesh(new T.BoxGeometry(3.2, 2, 2.4), cm('sm_ped', { color: 0xd8d0c0 })); ped.position.set(S.x, y + 1.2, S.z); g.add(ped);
