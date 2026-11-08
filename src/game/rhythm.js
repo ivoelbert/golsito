@@ -6,7 +6,7 @@
 import { MOVES, PERFECT, GOOD, SLOPPY, fmtPts } from './hydro.js';
 
 const KEYMAP = { ArrowUp: 'U', KeyW: 'U', ArrowDown: 'D', KeyS: 'D', ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', Space: 'H' };
-const LANE_ORDER = 'LDURH'; // left to right, like a dance pad (← ↓ ↑ →), the hop last
+const LANE_ORDER = 'LDHUR'; // left to right, like a dance pad (← ↓ ↑ →), the hop in the middle
 const W_PERFECT = 0.075, W_GOOD = 0.15, LEAD = 2.1; // seconds of notes visible below the targets
 export const keyOf = (code) => KEYMAP[code];
 
@@ -27,7 +27,7 @@ export function makeRhythm(root, audio) {
     let best = null, bd = Infinity;
     for (const n of S.notes) { if (n.j || n.k !== k) continue; const d = Math.abs(p - (n.t + S.lat)); if (d < bd) { bd = d; best = n; } }
     if (best && bd <= W_GOOD) {
-      const perfect = bd <= W_PERFECT; best.j = perfect ? 'perfect' : 'good'; best.el.classList.add('hit', best.j);
+      const perfect = bd <= W_PERFECT; best.j = perfect ? 'perfect' : 'good'; best.el.style.display = 'none'; // hit: gone (the target flashes instead)
       S.base += perfect ? PERFECT : GOOD; S[perfect ? 'perfects' : 'goods']++;
       pop(perfect ? 'PERFECT' : 'GOOD', best.j); flash(k, best.j); S.onHit(k, perfect ? 1 : 0.7, best.j);
     } else { S.base = Math.max(0, S.base - SLOPPY); S.sloppy++; pop('SLOPPY', 'miss'); flash(k, 'press'); S.onHit(k, 0.45, 'sloppy'); }
@@ -75,7 +75,7 @@ export function makeRhythm(root, audio) {
       for (const n of S.notes) {
         if (S.autoplay && !n.j && now >= n.t + S.lat - 0.004) judge(n.k, n.t + S.lat);
         if (!n.j && now > n.t + S.lat + W_GOOD) { n.j = 'miss'; n.el.classList.add('missed'); S.misses++; pop('MISS', 'miss'); S.onHit(n.k, 0, 'miss'); }
-        const py = y(n.t), vis = py > -60 && py < H + 60 && !(n.j && n.j !== 'miss' && now > n.t + S.lat + 0.2);
+        const py = y(n.t), vis = py > -60 && py < H + 60 && !(n.j && n.j !== 'miss');
         n.el.style.display = vis ? 'grid' : 'none'; if (vis) n.el.style.transform = `translateY(${py.toFixed(1)}px)`;
       }
       for (const k of S.ticks) { const py = y(k.t), on = py > 0 && py < H; k.el.style.display = on ? 'block' : 'none'; if (on) k.el.style.transform = `translateY(${py.toFixed(1)}px)`; }
