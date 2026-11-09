@@ -2,8 +2,8 @@
    to the targets at the top on the beat of whatever is playing. Hit the matching switch as each one reaches its target.
    Timing runs on the audio clock (key presses are stamped with audioContext.currentTime as they happen, and the output
    latency is taken into account), so it stays in sync with the music.
-     PERFECT ±75 ms → 100 · GOOD ±150 ms → 50 · a press with nothing to hit (mashing) → −25 · score shown = points × FLOW */
-import { MOVES, PERFECT, GOOD, SLOPPY, fmtPts } from './hydro.js';
+     PERFECT ±75 ms → 100 · GOOD ±150 ms → 50 · tapping with nothing to hit costs nothing · score shown = points × FLOW */
+import { MOVES, PERFECT, GOOD, fmtPts } from './hydro.js';
 
 const KEYMAP = { ArrowUp: 'U', KeyW: 'U', ArrowDown: 'D', KeyS: 'D', ArrowLeft: 'L', KeyA: 'L', ArrowRight: 'R', KeyD: 'R', Space: 'H' };
 const LANE_ORDER = 'LDHUR'; // left to right, like a dance pad (← ↓ ↑ →), the hop in the middle
@@ -30,7 +30,7 @@ export function makeRhythm(root, audio) {
       const perfect = bd <= W_PERFECT; best.j = perfect ? 'perfect' : 'good'; best.el.style.display = 'none'; // hit: gone (the target flashes instead)
       S.base += perfect ? PERFECT : GOOD; S[perfect ? 'perfects' : 'goods']++;
       pop(perfect ? 'PERFECT' : 'GOOD', best.j); flash(k, best.j); S.onHit(k, perfect ? 1 : 0.7, best.j);
-    } else { S.base = Math.max(0, S.base - SLOPPY); S.sloppy++; pop('SLOPPY', 'miss'); flash(k, 'press'); S.onHit(k, 0.45, 'sloppy'); }
+    } else { flash(k, 'press'); S.onHit(k, 0.45, 'tap'); } // nothing to hit: no penalty (tap away, like Pump It Up), the car still moves
     S.onScore(Math.round(S.base * S.flow));
   }
   function onKey(e) {
@@ -54,7 +54,7 @@ export function makeRhythm(root, audio) {
       // a lane for every switch the chart uses
       const lanes = [...LANE_ORDER].filter((k) => chart.notes.some((n) => n.k === k)), lane = Object.fromEntries(lanes.map((k, i) => [k, i]));
       el.style.setProperty('--lanes', lanes.length);
-      S = { chart, moves, flow, need, spb, lat, countT: t, firstT: start, endT: start + chart.bars * bar + spb, base: 0, perfects: 0, goods: 0, misses: 0, sloppy: 0, onHit, onScore, onEnd, autoplay, rcp: {},
+      S = { chart, moves, flow, need, spb, lat, countT: t, firstT: start, endT: start + chart.bars * bar + spb, base: 0, perfects: 0, goods: 0, misses: 0, onHit, onScore, onEnd, autoplay, rcp: {},
         notes: chart.notes.map((n) => ({ ...n, t: start + n.b * spb, j: null, el: null, lane: lane[n.k] })) };
       lanesEl.innerHTML = lanes.map((k) => `<div class="rhy-lane"><i class="rhy-rcp k${k}">${MOVES[k]}</i></div>`).join('');
       lanes.forEach((k, i) => { S.rcp[k] = lanesEl.children[i].firstChild; });
@@ -90,7 +90,7 @@ export function makeRhythm(root, audio) {
       if (!S) return; const s = S; S = null; removeEventListener('keydown', onKey, true);
       const score = Math.round(s.base * s.flow), pass = !cancelled && score >= s.need;
       countEl.textContent = cancelled ? '' : pass ? '¡ESO!' : 'BOOO…'; el.classList.add('done', pass ? 'pass' : 'fail'); hideT = cancelled ? 0.01 : 2.2;
-      s.onEnd({ score, need: s.need, pass, cancelled, perfects: s.perfects, goods: s.goods, misses: s.misses, sloppy: s.sloppy, notes: s.notes.length });
+      s.onEnd({ score, need: s.need, pass, cancelled, perfects: s.perfects, goods: s.goods, misses: s.misses, notes: s.notes.length });
     },
     cancel() { api.finish(true); },
   };

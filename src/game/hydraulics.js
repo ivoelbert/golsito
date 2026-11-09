@@ -16,7 +16,7 @@ export function makeHydraulics(audio) {
     get hopY() { return hopY; },
     landed: 0, // > 0 the frame a hop lands (main: camera bump)
     setPower(p) { power = p; },
-    // a switch hit: q = how clean (1 perfect, 0.7 good, 0.45 sloppy)
+    // a switch hit: q = how clean (1 perfect, 0.7 good, 0.45 a tap with nothing to hit)
     kick(k, q = 1) {
       if (k === 'H') {
         if (hopY > 0.15) return;

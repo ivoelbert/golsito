@@ -42,7 +42,7 @@ export function makeArc2({ hud, stereo, audio, crowds, player, vehicle, camera, 
       onEnd: (r) => {
         show = null; crowds.showEnd(g, r.pass, api.now, r.cancelled);
         if (r.cancelled) return;
-        toast(`${r.pass ? '¡APROBADO!' : 'BOOED'} · ${fmtPts(r.score)} / ${fmtPts(r.need)} · perfect ${r.perfects} · good ${r.goods} · miss ${r.misses}${r.sloppy ? ` · sloppy ${r.sloppy}` : ''}${r.pass ? '' : ' · X to try again'}`, 4.5);
+        toast(`${r.pass ? '¡APROBADO!' : 'BOOED'} · ${fmtPts(r.score)} / ${fmtPts(r.need)} · perfect ${r.perfects} · good ${r.goods} · miss ${r.misses}${r.pass ? '' : ' · X to try again'}`, 4.5);
         if (r.pass && g.special) setTimeout(() => finale.start(g), 1200);
       },
     });

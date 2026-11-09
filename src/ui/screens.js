@@ -251,7 +251,7 @@ function controls2({ debug, onClose }) {
         ${k(['X'], 'Stopped: the switch box (X again to drive)')}${k(['↑', '↓', '←', '→'], 'Switch box: front / back / left / right (hold for a pose)')}${k(['Space'], 'Switch box: hop (hopper kit)')}
         ${k(['X'], 'Next to a crowd: start their show')}${k(['Q', 'E'], 'Radio preset')}${k(['T'], 'Show off the trunk (parked)')}${k(['Enter'], 'Enter a shop (on its pad)')}${k(['H'], 'Horn')}${k(['M'], 'Map')}${k(['C'], 'Camera')}${debug ? k(['F'], 'Free camera') : ''}${k(['R'], 'Hold: back to Bulevar Bajito')}${k(['Esc'], 'Pause (or stop a show)')}
       </div>
-      <p class="p">A show is lanes of arrows rising to the targets at the top, on the beat of the music: hit the matching switch as each one gets there (arrows or WASD, Space for ●). Every hit scores, times your <b class="yl">FLOW</b> (batteries and style). Beat the crowd's score and they pay; fall short and they boo (try again anytime). Mashing costs points.</p>
+      <p class="p">A show is lanes of arrows rising to the targets at the top, on the beat of the music: hit the matching switch as each one gets there (arrows or WASD, Space for ●). Every hit scores, times your <b class="yl">FLOW</b> (batteries and style). Beat the crowd's score and they pay; fall short and they boo (try again anytime). Tapping between notes costs nothing.</p>
       <button id="c-ok" class="primary">Let's go ↵</button>
     </div>`, 'controls');
   s.q('#c-ok').addEventListener('click', onClose);

@@ -143,7 +143,7 @@ export function chartFor(tier, seed) {
   }
   return { bars, notes: out };
 }
-export const PERFECT = 100, GOOD = 50, SLOPPY = 25;
+export const PERFECT = 100, GOOD = 50;
 export const maxBase = (chart) => chart.notes.length * PERFECT;
 
 /* ---------- what each crowd wants ---------- */
