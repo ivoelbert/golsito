@@ -206,7 +206,8 @@ src/
   audio/audio.js       sfx (tire squeal, crashes, horn, the finale rumble) and the car stereo chain
   audio/engine.js      the engine: a procedural four-cylinder (firing pulses, rasp, exhaust resonances, turbo whistle, blow-off, overrun pops)
   audio/radio.js       synth radio (two stations) feeding the stereo
-  audio/player.js      your own song: decode, loudness match, tempo estimate, loop into the stereo
+  audio/player.js      the custom radio: your songs (saved in IndexedDB), loudness match, tempo + beat phase, playing them in order
+  ui/radio.js          the custom radio window (SRC)
   ui/                  HUD (minimap, speed, power meter, next-upgrade hint), the head unit, subtitles + crowd markers and card, the shop screen, the trunk editor, menu screens
 ```
 
