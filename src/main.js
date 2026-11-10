@@ -249,7 +249,7 @@ async function boot() {
   function showEnding() {
     const h = Math.floor(run.playT / 3600), m = Math.floor((run.playT % 3600) / 60);
     if (A2) {
-      const back = (title) => { arc2.finale.reset(arc2.lotSpot); refreshGoal(); if (title) return goTitle(); setModal(null); Input.consume('Escape', 'Enter'); $('#hud').hidden = false; chase.snap(vehicle); hud.toast('Somehow the car came back down. Nobody can explain it.', 5); };
+      const back = (title) => { arc2.finale.reset(arc2.finaleSpot); refreshGoal(); if (title) return goTitle(); setModal(null); Input.consume('Escape', 'Enter'); $('#hud').hidden = false; chase.snap(vehicle); hud.toast('Somehow the car came back down. Nobody can explain it.', 5); };
       setModal(UI.ending({ name: profile?.name, kicker: 'Radio Santa Llanta · Breaking news', headline: 'You hopped into orbit',
         sub: `Space agencies confirm an unidentified ${CARS.SPECS[cfg.model].name} with plate <b>${profile?.plate || 'GO 808 LZ'}</b> in low orbit. It is, reportedly, <b>still dancing</b>.`,
         stats: [['FLOW', '×' + flow2(hyd)], ['Crowds', `${total}/${total} + the judges`], ['Cash earned', money(run.earned)], ['On the street', h ? `${h} h ${m} min` : `${m} min`], ['Difficulty', DIFFICULTY[diff].name]],
@@ -442,7 +442,7 @@ async function boot() {
   if (A2) {
     const hq = params.get('hyd'); if (hq) { hyd = cleanHyd(JSON.parse(JSON.stringify(MILESTONES2[Math.min(9, +hq.replace(/\D/g, ''))]))); applyBuild(); }
     if (params.get('fans') === 'all' || params.get('finale2')) { crowds.groups.forEach((g) => { if (!g.special) fans.add(g.id); }); }
-    if (params.get('finale2')) { hyd = cleanHyd(JSON.parse(JSON.stringify(MILESTONES2[9]))); applyBuild(); const J = crowds.groups.find((g) => g.special); if (J) vehicle.place(J.x, J.z + 7, Math.PI); }
+    if (params.get('finale2')) { hyd = cleanHyd(JSON.parse(JSON.stringify(MILESTONES2[9]))); applyBuild(); const J = crowds.groups.find((g) => g.special); if (J?.stop) vehicle.place(J.stop.x, J.stop.z, J.stop.heading); }
     if (params.get('autoplay')) arc2.autoplay = true;
     refreshGoal();
   }

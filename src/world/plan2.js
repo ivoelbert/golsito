@@ -74,7 +74,10 @@ export function baseHeight(x, z) {
 export const CENTRO = { x0: -10, x1: 175, z0: -175, z1: -40 };
 export const LOT = { x: 530, z: 190, w: 130, d: 90 };     // the car-show lot (flat asphalt)
 export const SUMMIT = { x: HILLS.cerro.x, z: HILLS.cerro.z, r: 30, island: 11 }; // the roundabout on top of El Cerro (the reward up there)
-export const FLATS = [LOT, SUMMIT, { x: (PIER.plat.x0 + PIER.plat.x1) / 2, z: (PIER.plat.z0 + PIER.plat.z1) / 2, w: PIER.plat.x1 - PIER.plat.x0, d: PIER.plat.z1 - PIER.plat.z0, blend: 0.5 }]; // (the pier's platform: a deck at deck height)
+// the lookouts on the road up El Cerro (Club Llanta de Oro hangs out there, with the town behind them): flat pull-outs on the
+// downhill side, level with the road. terrain.js places them once the road exists (fills in x, z, y and nx, nz: outward)
+export const LOOKOUTS = [205, 590, 955].map((s) => ({ road: 'Camino del Cerro', s, side: 'down', off: 3.2, r: 8.5, blend: 6 }));
+export const FLATS = [...LOOKOUTS, LOT, SUMMIT, { x: (PIER.plat.x0 + PIER.plat.x1) / 2, z: (PIER.plat.z0 + PIER.plat.z1) / 2, w: PIER.plat.x1 - PIER.plat.x0, d: PIER.plat.z1 - PIER.plat.z0, blend: 0.5 }]; // (the pier's platform: a deck at deck height)
 // streets cross the channel on embankments: no soft shoulder slope inside the channel (a culvert headwall stands there)
 export const stampBlend = (x, z) => riverDist(x, z) > CHANNEL.floor + CHANNEL.bank + 1;
 export function districtAt(x, z) {

@@ -9,7 +9,7 @@ import { PLAZA, MIRADOR, FARO, STRIP, ALTO, coastX, ARC } from './plan.js';
 import { atDistance, fmtW, niceMoney } from '../game/loud.js';
 import { MILESTONE_W } from '../game/parts.js';
 import { KINDS2, chartFor, needFor2, rewardFor2 } from '../game/hydro.js';
-import { PIER, SUMMIT, LOT, OBSERVATORY } from './plan2.js';
+import { crowdSpots2 } from './spots2.js';
 
 const T = THREE;
 // Who wants what. The first three kinds hang out at stock-stereo levels (range = their band, in watts). The rest are
@@ -90,20 +90,8 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
   /* ---------- where they hang out (each spot is nudged to the nearest clear sidewalk) ---------- */
   const shore = (z, off) => [coastX(z) + off, z];
   const antennaRoad = roads.find((r) => r.name === 'Subida Barrio Alto'), aEnd = antennaRoad?.pts[antennaRoad.pts.length - 1];
-  // arc 2: Santa Llanta. A 4th entry { force } places the group exactly there (on a deck or a plaza, where the sidewalk search can't)
-  const plat = { x: PIER.x0 + 14, z: PIER.half + 10 }, ring = (a, r = SUMMIT.r + 1.5) => [SUMMIT.x + Math.cos(a) * r, SUMMIT.z + Math.sin(a) * r];
-  const SPOTS2 = [
-    ['abuelitos', -200, 330], ['abuelitos', -100, 150], ['abuelitos', -215, -130],
-    ['paleteros', ...shore(40, 60)], ['paleteros', -60, 300], ['paleteros', -300, 120],
-    ['surfistas', ...shore(-160, 42)], ['surfistas', ...shore(170, 42)], ['surfistas', plat.x, plat.z, { force: true }],
-    ['skaters', 226, -120], ['skaters', 121, 250], ['skaters', 100, -60],
-    ['quince', -200, 210], ['quince', 110, -140], ['quince', -130, -210],
-    ['mariachis', -60, 24], ['mariachis', 130, -24], ['mariachis', -318, -40],
-    ['bajitos', 380, 150], ['bajitos', 470, 70], ['bajitos', 580, 30],
-    ['llanta', ...ring(0.05), { force: true }], ['llanta', ...ring(Math.PI * 0.62), { force: true }], ['llanta', 600, -250],
-    ['jueces', LOT.x, LOT.z - LOT.d / 2 + 9, { force: true }],
-  ];
-  void OBSERVATORY;
+  // arc 2: Santa Llanta's crowds are part of its plan (spots2.js): each on a sidewalk by its street, placed exactly there
+  const SPOTS2 = ARC === 2 ? crowdSpots2().map((c) => [c.kind, c.x, c.z, { force: true, spot: c }]) : null;
   const SPOTS = ARC === 2 ? SPOTS2 : [
     ['surfers', ...shore(-230, 16)], ['surfers', ...shore(-20, 18)], ['surfers', ...shore(150, 16)],
     ['turistas', ...shore(-150, 31)], ['turistas', ...shore(90, 31)], ['turistas', FARO.x + 14, FARO.z + 12],
@@ -138,12 +126,12 @@ export function buildCrowds(scene, env, col, hooks, avoid = [], diff = 'normal')
   for (const [id, [kind, x0, z0, opt]] of SPOTS.entries()) {
     const K = KINDS[kind], n = (K.special ? 5 : 3) + Math.floor(rnd() * 4), ring = 1.5 + n * 0.18, spot = opt?.force ? [x0, z0] : findSpot(x0, z0, ring + 0.6);
     if (!spot) continue;
-    const [x, z] = spot;
-    const g = { id, kind, K, x, z, y: heightAt(x, z), ring, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, engaged: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
+    const [x, z] = spot, lift = opt?.spot?.lift || 0; // (lift: standing on something, like the summit's island)
+    const g = { id, kind, K, x, z, y: heightAt(x, z) + lift, ring, stop: opt?.spot?.stop || null, need: 0, reward: 0, special: !!K.special, heard: 0, dist: 1e9, inRange: false, engaged: false, away: 0, hype: 0, done: false, members: [], state: 'idle', hold: 0, low: 0, saidLow: false,
       paidUntil: 0, dare: false, cortes: 0, cheer: 0, meh: 0, lastLine: '' };
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rnd() * 0.4, px = x + Math.cos(a) * ring, pz = z + Math.sin(a) * ring;
-      const p = { g, x: px, z: pz, y: heightAt(px, pz), yaw: Math.atan2(x - px, z - pz), ph: rnd() * 10, style: Math.floor(rnd() * 3), role: pick(rnd, K.roles), scale: K.old ? 0.94 : 0.92 + rnd() * 0.14,
+      const p = { g, x: px, z: pz, y: heightAt(px, pz) + lift, yaw: Math.atan2(x - px, z - pz), ph: rnd() * 10, style: Math.floor(rnd() * 3), role: pick(rnd, K.roles), scale: K.old ? 0.94 : 0.92 + rnd() * 0.14,
         voice: { pitch: K.old ? 120 + rnd() * 60 : 150 + rnd() * 140, bright: 0.85 + rnd() * 0.4 },
         cols: { shirt: pick(rnd, K.shirts), pants: pick(rnd, K.pants), skin: pick(rnd, SKIN), hair: pick(rnd, K.hair), sleeve: rnd() < 0.5 } };
       g.members.push(p); people.push(p);

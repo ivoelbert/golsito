@@ -167,10 +167,17 @@ function stamp() {
   for (let k = 0; k < H.length; k++) if (W[k] > 0) H[k] += (HS[k] / W[k] - H[k]) * Math.min(1, W[k]);
   // flat lots (arc 2's car-show lot): one level, soft edges, counted as pavement
   for (const f of FLATS) {
-    const y = roadBase(f.x, f.z), B = f.blend ?? 8;
+    if (f.road && f.x === undefined) { // a pull-out beside a road, level with it (arc 2's lookouts): placed now that the road exists
+      const r = roads.find((q) => q.name === f.road), p = roadPoint(r, f.s), L = Math.hypot(p.tx, p.tz) || 1, o = r.half + f.off;
+      let nx = -p.tz / L, nz = p.tx / L; // outward: toward the side asked for (up or down the hill)
+      if ((baseHeight(p.x + nx * o, p.z + nz * o) > baseHeight(p.x - nx * o, p.z - nz * o)) !== (f.side === 'up')) { nx = -nx; nz = -nz; }
+      Object.assign(f, { x: p.x + nx * o, z: p.z + nz * o, y: p.h, nx, nz });
+    }
+    const y = f.y ?? roadBase(f.x, f.z), B = f.blend ?? 8;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const x = MAP.x0 + i * CELL, z = MAP.z0 + j * CELL, e = f.r ? Math.hypot(x - f.x, z - f.z) - f.r : Math.max(Math.abs(x - f.x) - f.w / 2, Math.abs(z - f.z) - f.d / 2); // (round lots too)
       if (e > B) continue; const k = idx(i, j);
+      if (f.road && RD[k] < 0.3) continue; // (a pull-out leaves its road's own surface alone)
       H[k] += (y - H[k]) * (1 - smooth(0, B, e)); if (e < 0) RD[k] = Math.min(RD[k], -1);
     }
   }

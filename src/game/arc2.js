@@ -7,7 +7,6 @@ import { PARTS2, SHOPS2, canBuy2, nextGoal2, isMaxed2, flow, movesOf, punch, bat
 import { makeHydraulics } from './hydraulics.js';
 import { makeRhythm } from './rhythm.js';
 import { makeFinale2 } from './finale2.js';
-import { LOT } from '../world/plan2.js';
 
 const SWITCHES = { U: ['ArrowUp', 'KeyW'], D: ['ArrowDown', 'KeyS'], L: ['ArrowLeft', 'KeyA'], R: ['ArrowRight', 'KeyD'] };
 const GROUPS2 = [['kit', 'Pumps & kits', 'the moves your car can do'], ['bats', 'Battery racks', 'FLOW: every hit scores more, the car jumps higher'], ['style', 'Style', 'FLOW: the crowd claps with their eyes'], ['cohete', 'Out of this world', '']];
@@ -121,12 +120,12 @@ export function makeArc2({ hud, stereo, audio, crowds, player, vehicle, camera, 
         hud.marks = left.map((g) => ({ x: g.x, z: g.z, color: g.K.color }));
       } else {
         hud.setGoal({ html: (getRun().beaten || 0) > 0 ? '<b style="color:var(--lime)">You hopped into orbit ✓</b> · encore at La Gran Exhibición, anytime'
-          : 'FINALE ▸ <b style="color:#ffd23a">La Gran Exhibición</b> · the car-show lot, Zona Industrial' });
+          : 'FINALE ▸ <b style="color:#ffd23a">La Gran Exhibición</b> · top of El Cerro, at La Llanta de Oro' });
         hud.marks = J ? [{ x: J.x, z: J.z, color: '#ffd23a', big: true }] : [];
       }
     },
-    // the lot, for "Keep cruising" after the ending
-    get lotSpot() { return { x: LOT.x - 20, z: LOT.z + 10, heading: Math.PI / 2 }; },
+    // where the car stops for the final show (the red carpet up at the summit): "Keep cruising" puts it back there
+    get finaleSpot() { return judges()?.stop || null; },
     // the trunk display: chrome pumps, batteries and braided lines (drawn into the same canvases as arc 1's sub wall)
     drawTrunk(g, em, W = 256, H = 160) {
       const h = getHyd(), n = batteries(h), pumps = h.kit === 'hopper' ? 6 : h.kit === 'kit4' ? 4 : h.kit ? 2 : 0;

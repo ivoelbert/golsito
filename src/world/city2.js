@@ -16,6 +16,8 @@ import { buildBuildings2 } from './buildings2.js';
 import { buildShops, shopFrames, SITES2 } from './shops.js';
 import { SHOPS2 } from '../game/hydro.js';
 import { makeStreakBatch } from '../engine/streaks.js';
+import { crowdSpots2, nearCrowd, summitEntry } from './spots2.js';
+import { dressCrowds2, lowriderMaker, CANDY2 } from './dress2.js';
 
 const T = THREE;
 const SUN = [-0.45, 0.78, 0.42];
@@ -36,6 +38,7 @@ export function buildCity2() {
   const lampMat = cm('l2pole', { color: 0x8e8c88 }), headMat = cm('l2head', { color: 0xd8d6d0 });
   const poleGeo = new T.CylinderGeometry(0.09, 0.14, 8.4, 5), armGeo = new T.BoxGeometry(2.6, 0.1, 0.1), headGeo = new T.BoxGeometry(0.9, 0.2, 0.42);
   function lamp(parent, x, z, rotY) {
+    if (!parent && nearCrowd(x, z, 5)) return; // (a crowd's patch of curb)
     const g = new T.Group(); g.position.set(x, heightAt(x, z), z); g.rotation.y = rotY;
     const p = new T.Mesh(poleGeo, lampMat); p.position.y = 4.2; g.add(p);
     const a = new T.Mesh(armGeo, lampMat); a.position.set(-1.25, 8.3, 0); a.rotation.z = -0.08; g.add(a);
@@ -145,6 +148,8 @@ export function buildCity2() {
     for (const [dx, r] of [[0, 6.2], [-13, 3.4], [13, 3.4]]) { const b = new T.Mesh(new T.CylinderGeometry(r, r, 3, 16), white); b.position.set(ox + dx, y + 9.5, oz); g.add(b); const d = new T.Mesh(new T.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), dome); d.position.set(ox + dx, y + 11, oz); g.add(d); }
     scene.add(mergeStatic(g)); col.box(ox - 15, oz - 6, ox + 15, oz + 6); }
 
+  const lowrider = lowriderMaker(A, cm, rnd);
+
   /* ---------- the summit: a roundabout around La Llanta de Oro, lowriders parked all around it ---------- */
   { const S = SUMMIT, y = heightAt(S.x, S.z), g = new T.Group();
     // the paved ring + the island (grass, a curb, palms)
@@ -153,7 +158,7 @@ export function buildCity2() {
     const island = new T.Mesh(new T.CylinderGeometry(S.island, S.island, 0.35, 32), cm('sm_grass', { color: 0x6aa84a })); island.position.set(S.x, y + 0.17, S.z); g.add(island);
     const curb = new T.Mesh(new T.CylinderGeometry(S.island + 0.3, S.island + 0.3, 0.3, 32, 1, true), cm('sm_curb', { color: 0xe8e4dc, side: T.DoubleSide })); curb.position.set(S.x, y + 0.15, S.z); g.add(curb);
     const ped = new T.Mesh(new T.BoxGeometry(3.2, 2, 2.4), cm('sm_ped', { color: 0xd8d0c0 })); ped.position.set(S.x, y + 1.2, S.z); g.add(ped);
-    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.6, pl = A.palm(e, 9 + rnd() * 3, 900 + k); pl.position.set(S.x + Math.cos(a) * (S.island - 2.5), y + 0.3, S.z + Math.sin(a) * (S.island - 2.5)); g.add(pl); }
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + summitEntry() + Math.PI / 4, pl = A.palm(e, 9 + rnd() * 3, 900 + k); pl.position.set(S.x + Math.cos(a) * (S.island - 2.5), y + 0.3, S.z + Math.sin(a) * (S.island - 2.5)); g.add(pl); }
     // papel picado: strings of little flags from a pole in the middle out to posts around the edge
     const pole = new T.Mesh(new T.CylinderGeometry(0.12, 0.15, 13, 6), lampMat); pole.position.set(S.x + 3.5, y + 6.5, S.z); g.add(pole);
     const flagM = cm('sm_flag', { vertexColors: true, side: T.DoubleSide }), FC = ['#ff4fa3', '#ffd84a', '#3ac8c0', '#7ad070', '#ff8a2a', '#b07ae0', '#e84a4a'];
@@ -178,28 +183,12 @@ export function buildCity2() {
       for (let k = 0; k < 3; k++) { const ear = new T.Mesh(new T.BoxGeometry(0.35, 1.6, 0.3), gold); ear.rotation.z = (k / 3) * Math.PI * 2; ear.position.z = 0.7; ear.translateY(0.9); w.add(ear); }
       wheel.add(mergeStatic(w)); }
     scene.add(wheel); updaters.push((t) => { wheel.rotation.z = t * 0.25; });
-    // the lowriders: long, low, candy paint, whitewalls and gold wire rims; some showing off (front up, one on three wheels)
-    const CANDY2 = [0x8a0a2a, 0x0a6a8a, 0x5a1a8a, 0xd8a020, 0x1a7a3a, 0xe8e8f0, 0x101018, 0xc84a1a, 0x2a3aa8];
-    const wall = cm('lr_wall', { color: 0xf4f2ec }), tireM = cm('lr_tire', { color: 0x141216 }), glassM = cm('lr_glass', { color: 0x10141c, emap: A.TX.gloss, emBoost: 0.6 });
-    const lowrider = (color) => {
-      const c = new T.Group(), paint = cm('lr' + color, { color, emap: A.TX.gloss, emBoost: 0.55, spec: 0.8 });
-      const body = new T.Mesh(new T.BoxGeometry(2.05, 0.62, 5.9), paint); body.position.y = 0.6; c.add(body);
-      const cab = new T.Mesh(new T.BoxGeometry(1.8, 0.55, 2.4), glassM); cab.position.set(0, 1.18, 0.35); c.add(cab);
-      const roof = new T.Mesh(new T.BoxGeometry(1.84, 0.08, 2.1), rnd() < 0.4 ? wall : paint); roof.position.set(0, 1.48, 0.4); c.add(roof);
-      for (const z of [-2.98, 2.98]) { const b = new T.Mesh(new T.BoxGeometry(2.1, 0.22, 0.12), chrome); b.position.set(0, 0.42, z); c.add(b); }
-      for (const [x, z] of [[-0.98, 1.85], [0.98, 1.85], [-0.98, -1.85], [0.98, -1.85]]) {
-        const t = new T.Mesh(new T.CylinderGeometry(0.34, 0.34, 0.22, 10).rotateZ(Math.PI / 2), tireM); t.position.set(x, 0.34, z); c.add(t);
-        const ww = new T.Mesh(new T.CylinderGeometry(0.27, 0.27, 0.23, 10).rotateZ(Math.PI / 2), wall); ww.position.set(x, 0.34, z); c.add(ww);
-        const rim = new T.Mesh(new T.CylinderGeometry(0.19, 0.19, 0.25, 8).rotateZ(Math.PI / 2), gold); rim.position.set(x, 0.34, z); c.add(rim);
-      }
-      return c;
-    };
-    const entry = Math.atan2(-501 - S.z, 14 - S.x); // where the hill road comes in: keep it clear
+    // the lowriders: parked all around, noses to the island, some showing off (front up, one on three wheels)
+    const entry = summitEntry(); // where the hill road comes in (the judges and the red carpet): keep it clear
     for (let k = 0; k < 14; k++) {
       const a = entry + 0.5 + (k / 14) * (Math.PI * 2 - 1.0), cx = S.x + Math.cos(a) * (S.r - 4), cz = S.z + Math.sin(a) * (S.r - 4);
-      const car = lowrider(CANDY2[k % CANDY2.length]), lot = new T.Group(); lot.position.set(cx, y + 0.05, cz); lot.rotation.y = Math.atan2(S.x - cx, S.z - cz) + Math.PI; // nose to the island
-      const pose = k % 4; if (pose === 1) { car.rotation.x = 0.16; car.position.y = 0.5; } else if (pose === 3) { car.rotation.x = 0.12; car.rotation.z = 0.12; car.position.y = 0.45; }
-      lot.add(car); scene.add(mergeStatic(lot)); col.circle(cx, cz, 1.6);
+      const pose = k % 4, lot = lowrider(CANDY2[k % CANDY2.length], pose === 1 ? 1 : pose === 3 ? 2 : 0); lot.position.set(cx, y + 0.05, cz); lot.rotation.y = Math.atan2(S.x - cx, S.z - cz) + Math.PI; // nose to the island
+      scene.add(mergeStatic(lot)); col.circle(cx, cz, 1.6);
     } }
 
   /* ---------- Los Pozos: pumpjacks (they rock) and tanks ---------- */
@@ -209,7 +198,7 @@ export function buildCity2() {
       for (let s = 30, k = 0; s < r.len - 20; s += 48 + rnd() * 20, k++) { const p = roadPoint(r, s), sd = k % 2 ? 1 : -1; spots.push([p.x - p.tz * 14 * sd, p.z + p.tx * 14 * sd]); } }
     for (let i = 0; i < 40 && spots.length < 22; i++) { const x = 400 + rnd() * 280, z = -480 + rnd() * 520; if (districtAt(x, z) === 'oil' && roadAt(x, z).edge > 10) spots.push([x, z]); }
     for (const [x, z] of spots) {
-      if (roadAt(x, z).edge < 4 || spots.some(([qx, qz]) => qx !== x && Math.hypot(qx - x, qz - z) < 14 && qx < x)) continue;
+      if (roadAt(x, z).edge < 4 || nearCrowd(x, z, 14) || spots.some(([qx, qz]) => qx !== x && Math.hypot(qx - x, qz - z) < 14 && qx < x)) continue;
       const y = heightAt(x, z), ry = rnd() * Math.PI * 2, base = new T.Group(); base.position.set(x, y, z); base.rotation.y = ry;
       base.add(at(new T.Mesh(new T.BoxGeometry(9, 0.4, 3), padM), 0, 0.2, 0));
       for (const sz of [-1, 1]) { const leg = new T.Mesh(new T.BoxGeometry(0.3, 5.4, 0.3), gray); leg.position.set(0, 2.7, sz * 0.9); leg.rotation.x = sz * 0.16; base.add(leg); }
@@ -242,21 +231,27 @@ export function buildCity2() {
   { const y = heightAt(LOT.x, LOT.z) + 0.06, m = new T.Mesh(A.plane(LOT.w, LOT.d, 1, 1, 6, 6), cm('lot2', { map: PS1.tex(A.cv(64, 64, (g) => { g.fillStyle = '#5a585e'; g.fillRect(0, 0, 64, 64); for (let i = 0; i < 400; i++) { g.fillStyle = A.pick(rnd, ['#504e54', '#666468']); g.fillRect((rnd() * 64) | 0, (rnd() * 64) | 0, 1, 1); } g.fillStyle = '#f0f0e8'; g.fillRect(0, 0, 2, 40); })), po: 2 }));
     m.position.set(LOT.x, y, LOT.z); chunk(LOT.x, LOT.z).g.add(m);
     const ban = new T.Mesh(new T.PlaneGeometry(26, 3.4), cm('lot2ban', { map: PS1.tex(A.cv(256, 34, (g) => { g.fillStyle = '#e8322a'; g.fillRect(0, 0, 256, 34); g.fillStyle = '#ffffff'; g.font = 'bold 20px "Russo One", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EXHIBICIÓN DE LOWRIDERS', 128, 18); }), { clamp: true }), side: T.DoubleSide }));
-    ban.position.set(LOT.x, y + 6, LOT.z - LOT.d / 2 - 1); chunk(LOT.x, LOT.z).g.add(ban);
+    ban.position.set(LOT.x, y + 6, LOT.z - LOT.d / 2 - 1); ban.rotation.y = Math.PI; chunk(LOT.x, LOT.z).g.add(ban);
     for (const sx of [-13, 13]) { const p = new T.Mesh(new T.BoxGeometry(0.4, 7.7, 0.4), white); p.position.set(LOT.x + sx, y + 3.85, LOT.z - LOT.d / 2 - 1); chunk(LOT.x, LOT.z).g.add(p); col.circle(LOT.x + sx, LOT.z - LOT.d / 2 - 1, 0.4); } }
 
   /* ---------- the shops (their lots are kept free of buildings) ---------- */
   const shopF = shopFrames(SITES2, SHOPS2); ctx.reserved = shopF.map((f) => f.lot);
+  // the crowds' patches: no building on them (a yard for the party, a plaza for the kiosco, room for the club's cars)
+  const ROOM = { dominoes: [2, 8], cart: [2, 8], tacos: [4, 9], party: [6, 11], kiosco: [10, 15], cars: [6, 12] };
+  for (const c of crowdSpots2()) { const k = ROOM[c.dress]; if (k) ctx.reserved.push([c.x + c.nx * k[0], c.z + c.nz * k[0], k[1]]); }
   const shops = buildShops(ctx, shopF); updaters.push((t) => shops.update(t));
 
   /* ---------- buildings ---------- */
   buildBuildings2(ctx, P);
 
+  /* ---------- the crowds' places: domino tables, carts, surfboards, party tents, taco stands, the kiosco, lowriders, the finale's arch ---------- */
+  dressCrowds2({ A, cm, col, chunk, e, rnd, lowrider });
+
   /* ---------- street life: palms, parked cars, trees in the park ---------- */
   for (const L of R.lightPos) P.trafficLights(L.x, L.z, L.wNS, L.wEW);
   const nearNode = (r, s, pad) => nodes.some((n) => n.members.some((m) => m.r === r && Math.abs(m.s - s) < m.clear + pad));
   const nearShop = (x, z, r = 13) => shopF.some((f) => Math.hypot(x - f.ex, z - f.ez) < r || Math.hypot(x - f.px, z - f.pz) < r);
-  const palm = (x, z, h) => { if (roadAt(x, z).edge < 0.8 || nearShop(x, z, 10)) return; const pl = A.palm(e, h, (rnd() * 1e5) | 0); pl.position.set(x, heightAt(x, z), z); chunk(x, z).g.add(pl); col.circle(x, z, 0.35); };
+  const palm = (x, z, h) => { if (roadAt(x, z).edge < 0.8 || nearShop(x, z, 10) || nearCrowd(x, z, 6.5)) return; const pl = A.palm(e, h, (rnd() * 1e5) | 0); pl.position.set(x, heightAt(x, z), z); chunk(x, z).g.add(pl); col.circle(x, z, 0.35); };
   const CANDY = [0x7a1a2a, 0x1a6a7a, 0xc8a040, 0xf0f0f0, 0x18161c, 0x6aa8d8, 0x3a2a6a, 0x2a6a3a, 0xd85a2a];
   for (const r of roads) {
     if (r.kind === 'boulevard') for (let s = 10; s < r.len - 6; s += 16) { if (nearNode(r, s, 3)) continue; const p = roadPoint(r, s); for (const sd of [1, -1]) palm(p.x - p.tz * (r.half + 2.2) * sd, p.z + p.tx * (r.half + 2.2) * sd, 19 + rnd() * 7); }
@@ -265,7 +260,7 @@ export function buildCity2() {
     if (r.kind === 'street') for (const side of [1, -1]) for (let s = 12; s < r.len - 10; s += 6.4 + rnd() * 3) {
       if (nearNode(r, s, 6) || rnd() < 0.45) continue;
       const p = roadPoint(r, s), x = p.x - p.tz * (r.half - 1.3) * side, z = p.z + p.tx * (r.half - 1.3) * side;
-      if (nearShop(x, z)) continue;
+      if (nearShop(x, z) || nearCrowd(x, z, 12)) continue; // (the curb by a crowd stays free: pull up there)
       P.parked(x, z, Math.atan2(-p.tx * side, -p.tz * side), CANDY[Math.floor(rnd() * CANDY.length)]);
     }
   }
