@@ -1,9 +1,9 @@
 /* stereo.js — the head unit pinned under the car: a 2000s single-DIN. Which one depends on what you bought
    (CD-2000 blue LCD → MP3-9000 red LCD → pirate DSP-666 green LCD).
    Point and click: grab and turn the volume knob (or scroll), buttons for source / tracks / EQ / loudness / trunk, presets 1–6.
-   SRC switches between the radio and your own song (an audio file you pick: audio/player.js), ⏏ ejects it (no source, silence). */
+   SRC opens the custom radio (your own songs, in order: audio/player.js + ui/radio.js), ⏏ stops whatever plays (silence; the list stays). */
 import { PRESET_FREQS } from '../audio/radio.js';
-import { Mp3 } from '../audio/player.js';
+import { CustomRadio } from '../audio/player.js';
 import { PARTS } from '../game/parts.js';
 
 const WIDTH = 24; // LCD characters on the top row
@@ -17,7 +17,8 @@ export class Stereo {
     this.a = audio; this.r = radio; this.onChange = onChange; this.onTrunk = onTrunk; this.unit = PARTS.cd2000;
     this.power = { closed: 200, open: 200, hasTrunk: false }; this.trunkOpen = false;
     this.st = { ...STEREO_DEFAULTS, ...saved, mute: false, src: 'FM' };
-    this.mp3 = new Mp3(audio);
+    this.mp3 = new CustomRadio(audio); // (the custom radio: your songs)
+    this.onSrc = null; // main: open the custom radio window
     this.msg = null; this.msgT = 0; this.scroll = 0; this.scrollT = 0; this.clipT = 0; this.peak = 0;
     const el = this.el = document.createElement('div'); el.className = 'stereo';
     el.innerHTML = `
@@ -40,18 +41,21 @@ export class Stereo {
           <div class="presets">${[1, 2, 3, 4, 5, 6].map((p) => `<button data-p="${p}">${p}</button>`).join('')}</div>
         </div>
         <div class="keys">
-          <button data-a="prev" title="Previous preset">|◀◀</button><button data-a="next" title="Next preset">▶▶|</button><button data-a="eject" title="Eject your song">⏏</button>
-          <button data-a="src" title="Source: radio ⇄ your own song (pick an MP3 the first time)">SRC</button><button data-a="eq" title="EQ preset">EQ</button><button data-a="loud" title="Loudness">LOUD</button>
+          <button data-a="prev" title="Previous preset / song">|◀◀</button><button data-a="next" title="Next preset / song">▶▶|</button><button data-a="eject" title="Stop (silence) · your list stays">⏏</button>
+          <button data-a="src" title="Custom radio: your own MP3s, in order">SRC</button><button data-a="eq" title="EQ preset">EQ</button><button data-a="loud" title="Loudness">LOUD</button>
           <button data-a="trunk" class="wide" title="Open / close the trunk (parked) · T">TRUNK</button>
         </div>
       </div>`;
     parent.appendChild(el);
-    // your own song: a hidden file picker (SRC when no song is loaded), or drop a file anywhere on the window
-    const pick = this.picker = document.createElement('input'); pick.type = 'file'; pick.accept = 'audio/*,.mp3,.m4a,.ogg,.wav,.flac'; pick.hidden = true;
-    pick.addEventListener('change', () => this.loadFile(pick.files[0])); el.appendChild(pick);
+    // your songs: a hidden file picker (the custom radio's "Add songs"), or drop files anywhere on the game (they join the list)
+    const pick = this.picker = document.createElement('input'); pick.type = 'file'; pick.accept = 'audio/*,.mp3,.m4a,.ogg,.wav,.flac'; pick.multiple = true; pick.hidden = true;
+    pick.addEventListener('change', () => this.addFiles([...pick.files], this.pickPlays)); el.appendChild(pick);
     const isAudio = (f) => f && (f.type.startsWith('audio') || /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(f.name));
-    addEventListener('dragover', (e) => { if (el.offsetParent) e.preventDefault(); });
-    addEventListener('drop', (e) => { if (!el.offsetParent) return; e.preventDefault(); const f = [...e.dataTransfer.files].find(isAudio); if (f) this.loadFile(f); else this.show('NOT AN AUDIO FILE'); });
+    addEventListener('dragover', (e) => { if (el.offsetParent || document.querySelector('.radioscreen')) e.preventDefault(); });
+    addEventListener('drop', (e) => {
+      if (!el.offsetParent && !document.querySelector('.radioscreen')) return; e.preventDefault();
+      const fs = [...e.dataTransfer.files].filter(isAudio); if (fs.length) this.addFiles(fs, !document.querySelector('.radioscreen')); else this.show('NOT AN AUDIO FILE');
+    });
     const q = (s) => el.querySelector(s);
     this.ui = { ring: q('.ring').getContext('2d'), knob: q('.knob'), spec: q('.spec').getContext('2d'), src: q('.src'), text: q('.text'), vol: q('.vol'),
       eq: q('.eq'), loud: q('.loud'), trk: q('.trk'), clk: q('.clk'), clip: q('.clip'), presets: [...el.querySelectorAll('[data-p]')],
@@ -111,41 +115,50 @@ export class Stereo {
   volume(v) { v = Math.max(0, Math.min(this.unit.maxVol, v)); if (v === this.st.vol && !this.st.mute) return; this.set({ vol: v, mute: false }, v >= this.unit.maxVol ? 'VOLUME MAX' : `VOLUME ${v}`); }
   setEq(name) { this.set({ eq: name }, `EQ ${name}`); }
   preset(p) {
-    if (this.st.src !== 'FM') { this.mp3.stop(); this.st.src = 'FM'; }
+    if (this.st.src !== 'FM') { this.mp3.stop(); this.st.src = 'FM'; this.mp3.onChange(); }
     const s = this.r.tune(p); this.set({ preset: p }, `P${p} ${PRESET_FREQS[p - 1]} ${s.static ? 'NO SIGNAL' : s.short}`);
   }
-  step(d) { if (this.st.src !== 'FM') return this.preset(this.st.preset); this.preset(((this.st.preset - 1 + d + 6) % 6) + 1); } // on your song: back to the radio
-  // SRC: radio ⇄ your song (no song loaded: pick one)
-  source() {
-    if (this.st.src === 'MP3') return this.preset(this.st.preset);
-    if (this.mp3.ready) this.toMp3(); else this.pick();
+  // ⏮ ⏭: the next preset, or the next song on the custom radio
+  step(d) {
+    if (this.st.src === 'MP3') { this.mp3.skip(d); this.scroll = 0; return; }
+    if (this.st.src !== 'FM') return this.preset(this.st.preset);
+    this.preset(((this.st.preset - 1 + d + 6) % 6) + 1);
   }
-  // ⏏: out goes your song. Playing it → no source at all (silence) until SRC (pick another) or a preset (radio)
+  // SRC: the custom radio's window (main opens it)
+  source() { if (this.onSrc) return this.onSrc(); if (this.mp3.ready) this.toMp3(); else this.pick(true); }
+  // ⏏: stop. Silence (no source) until a preset (radio) or the custom radio; your songs stay on the list
   eject() {
-    if (!this.mp3.ready) return this.show(this.st.src === 'NONE' ? 'NO SOURCE' : 'NOTHING TO EJECT');
-    const playing = this.st.src === 'MP3'; this.mp3.eject();
-    if (playing) { this.st.src = 'NONE'; this.r.setStatic(false); this.r.idx = 2; } // idx 2 = radio off
-    this.show(playing ? 'EJECTED' : 'MP3 EJECTED', 1.5);
+    if (this.st.src === 'NONE') return this.show('NO SOURCE');
+    this.mp3.stop(); this.st.src = 'NONE'; this.r.setStatic(false); this.r.idx = 2; // idx 2 = radio off
+    this.show('STOP', 1.2); this.mp3.onChange();
   }
-  pick() { this.picker.value = ''; this.picker.click(); }
-  toMp3() { this.st.src = 'MP3'; this.r.setStatic(false); this.r.idx = 2; this.mp3.play(); this.scroll = 0; this.show('MP3 · LOOP', 1.2); } // idx 2 = radio off
-  async loadFile(file) {
-    if (!file) return;
+  pick(play = false) { this.pickPlays = play; this.picker.value = ''; this.picker.click(); }
+  // the custom radio: song i (or the current one)
+  toMp3(i) {
+    if (!this.mp3.ready) return this.show('NO SONGS YET');
+    this.st.src = 'MP3'; this.r.setStatic(false); this.r.idx = 2; this.mp3.play(i); this.scroll = 0; // idx 2 = radio off
+  }
+  // add songs to the custom radio; play: start the first new one
+  async addFiles(files, play) {
+    if (!files.length) return 0;
     if (!this.a.ctx) this.a.init();
-    this.show('READING ' + file.name.toUpperCase(), 60);
-    try { await this.mp3.load(file); this.toMp3(); this.show(`LOOP ON · ${Math.round(this.mp3.bpm)} BPM`, 2.2); }
-    catch { this.show("CAN'T PLAY THAT FILE", 2.5); }
+    this.show(files.length > 1 ? `READING ${files.length} SONGS` : 'READING ' + files[0].name.toUpperCase(), 60);
+    const before = this.mp3.tracks.length, n = await this.mp3.add(files);
+    if (!n) { this.show("CAN'T PLAY THAT FILE", 2.5); return 0; }
+    this.show(n > 1 ? `${n} SONGS ADDED` : 'SONG ADDED', 1.6);
+    if (play || this.st.src !== 'MP3') this.toMp3(before);
+    return n;
   }
   // tempo for the dancers
   get bpm() { return this.st.src === 'MP3' ? this.mp3.bpm : this.r.station.bpm; }
   // where the beats land: { t0: audio time of a bar start (a beat, for your own song), spb: seconds per beat }, or null when there's nothing to dance to
   beatClock() {
     if (this.rating().kind !== 'music') return null;
-    if (this.st.src === 'MP3') { const m = this.mp3; if (!m.playing) return null; return { t0: m.startedAt + (m.beat0 || 0), spb: 60 / m.bpm, src: 'mp3' }; }
+    if (this.st.src === 'MP3') { const m = this.mp3; if (!m.playing) return null; return { t0: m.startedAt + (m.beat0 || 0), spb: 60 / m.bpm, src: 'mp3:' + m.track.id }; } // (a new song = a new src: a show running on it stops)
     const st = this.r.station; if (st.off || st.static || !st.bpm) return null;
     const s16 = 60 / st.bpm / 4; return { t0: this.r.next - (this.r.step % 16) * s16, spb: s16 * 4, src: st.name };
   }
-  // a new game: the stereo comes back to its defaults (your song stays loaded)
+  // a new game: the stereo comes back to its defaults (your songs stay on the list)
   reset() { this.mp3.stop(); Object.assign(this.st, STEREO_DEFAULTS, { mute: false, src: 'FM' }); this.setUnit(this.unit.id); this.preset(this.st.preset); }
   // How loud the system is: watts for players (what crowds compare against), dB as the internal math.
   // Only the knob and the trunk count: knob all the way = everything the build has (EQ and LOUD just change how it sounds).
@@ -170,7 +183,7 @@ export class Stereo {
     let text;
     if (this.msgT > 0) { this.msgT -= dt; text = this.msg.padEnd(WIDTH).slice(0, WIDTH); }
     else {
-      const full = st.src === 'NONE' ? 'NO SOURCE' : st.src === 'MP3' ? `${this.mp3.name}  *  LOOP  *  ${Math.round(this.mp3.bpm)} BPM  *  ` : station.static ? `${PRESET_FREQS[st.preset - 1]} MHz  ~ NO SIGNAL ~` : `${station.name}  *  ${this.r.track}  *  `;
+      const full = st.src === 'NONE' ? 'NO SOURCE' : st.src === 'MP3' ? (this.mp3.playing ? `${this.mp3.cur + 1}/${this.mp3.tracks.length}  ${this.mp3.name}  *  ${Math.round(this.mp3.bpm)} BPM  *  ` : 'LOADING…') : station.static ? `${PRESET_FREQS[st.preset - 1]} MHz  ~ NO SIGNAL ~` : `${station.name}  *  ${this.r.track}  *  `;
       if (full.length <= WIDTH) text = full.padEnd(WIDTH);
       else { this.scrollT += dt; if (this.scrollT > 0.16) { this.scrollT = 0; this.scroll = (this.scroll + 1) % full.length; } text = (full + full).slice(this.scroll, this.scroll + WIDTH); }
     }

@@ -1,31 +1,102 @@
-/* player.js — your own song on the head unit. Pick an audio file (SRC on the stereo, or drop it on the window; ⏏ ejects it):
-   it loops through the same car stereo as the radio (EQ, knob, clipping, rattle…), so it gets just as wrecked.
-   On load it's measured: the level is matched to the radio's (a mastered MP3 is ~4× hotter than the synth stations),
-   and the tempo is estimated so the crowds dance roughly on the beat. */
+/* player.js — the custom radio: your own songs on the head unit (SRC opens its window: ui/radio.js; or drop files on the game).
+   They play in order through the same car stereo as the radio (EQ, knob, clipping, rattle…), so they get just as wrecked,
+   and the list wraps around. ⏮ ⏭ (and Q / E) skip; ⏏ stops it (the list stays).
+   Each song is measured once when you add it: the level is matched to the radio's (a mastered MP3 is ~4× hotter than the
+   synth stations), and the tempo and beat phase are estimated (crowds dance on the beat; arc 2's shows sync to it).
+   The list lives in IndexedDB (the files) + localStorage (the order), so it survives a reload; without storage it's memory only. */
 const TARGET = 0.06; // RMS of the loud parts at the stereo input (the synth radio sits around 0.05)
+const DB = 'golsito', STORE = 'tracks', ORDER = 'golsito.radio.order';
 
-export class Mp3 {
-  constructor(audio) { this.a = audio; this.buf = null; this.name = ''; this.bpm = 100; this.level = 1; this.node = null; this.offset = 0; this.startedAt = 0; }
-  get ready() { return !!this.buf; }
+function openDb() {
+  return new Promise((res, rej) => {
+    if (!globalThis.indexedDB) return rej(new Error('no indexedDB'));
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+const tx = (db, mode, fn) => new Promise((res, rej) => { const t = db.transaction(STORE, mode), out = fn(t.objectStore(STORE)); t.oncomplete = () => res(out?.result ?? out); t.onerror = () => rej(t.error); });
+
+export class CustomRadio {
+  constructor(audio) {
+    this.a = audio; this.tracks = []; this.cur = 0; this.buf = null; this.bufId = null; this.node = null; this.offset = 0; this.startedAt = 0;
+    this.next = null; // the next song, decoded ahead: { id, buf }
+    this.onChange = () => {}; this.saved = false;
+    this.ready0 = this.restore();
+  }
+  get ready() { return this.tracks.length > 0; }
   get playing() { return !!this.node; }
-  async load(file) {
-    const buf = await this.a.ctx.decodeAudioData(await file.arrayBuffer());
-    if (!buf.duration) throw new Error('empty');
-    this.stop(); this.buf = buf; this.offset = 0; this.name = file.name.replace(/\.[^.]+$/, '');
-    const { level, bpm, beat0 } = analyze(buf); this.level = Math.min(2, Math.max(0.05, TARGET / Math.max(level, 1e-4))); this.bpm = bpm; this.beat0 = beat0;
+  get track() { return this.tracks[this.cur] || null; }
+  get name() { return this.track?.name || ''; }
+  get bpm() { return this.track?.bpm || 100; }
+  get beat0() { return this.track?.beat0 || 0; }
+  /* ---------- the list ---------- */
+  async restore() {
+    try {
+      this.db = await openDb(); const all = await tx(this.db, 'readonly', (s) => s.getAll());
+      let order = []; try { order = JSON.parse(localStorage.getItem(ORDER) || '[]'); } catch { /* none */ }
+      const by = new Map(all.map((t) => [t.id, t]));
+      this.tracks = [...order.filter((id) => by.has(id)).map((id) => by.get(id)), ...all.filter((t) => !order.includes(t.id))];
+      this.saved = true; this.onChange();
+    } catch { this.db = null; this.saved = false; }
   }
-  // start (or resume where it left off), looping forever
-  play() {
-    if (!this.buf || this.node) return; const ctx = this.a.ctx, t = ctx.currentTime;
-    const n = this.node = ctx.createBufferSource(), g = this.g = ctx.createGain(); n.buffer = this.buf; n.loop = true;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(this.level, t + 0.05); n.connect(g); g.connect(this.a.stereo.input);
-    const at = this.offset % this.buf.duration; n.start(t, at); this.startedAt = t - at;
+  saveOrder() { try { localStorage.setItem(ORDER, JSON.stringify(this.tracks.map((t) => t.id))); } catch { /* memory only */ } }
+  // add audio files (decoded once to measure them); returns how many made it
+  async add(files) {
+    let n = 0;
+    for (const file of files) {
+      try {
+        const buf = await this.a.ctx.decodeAudioData(await file.arrayBuffer()); if (!buf.duration) throw new Error('empty');
+        const { level, bpm, beat0 } = analyze(buf);
+        const t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: file.name.replace(/\.[^.]+$/, ''), bpm, beat0, duration: buf.duration,
+          level: Math.min(2, Math.max(0.05, TARGET / Math.max(level, 1e-4))), blob: file };
+        this.tracks.push(t); n++;
+        if (this.db) await tx(this.db, 'readwrite', (s) => s.put(t)).catch(() => {});
+      } catch { /* not audio, or the browser can't decode it */ }
+    }
+    this.saveOrder(); this.onChange(); return n;
   }
-  eject() { this.stop(); this.buf = null; this.name = ''; this.offset = 0; }
+  remove(i) {
+    const [t] = this.tracks.splice(i, 1); if (!t) return;
+    if (this.db) tx(this.db, 'readwrite', (s) => s.delete(t.id)).catch(() => {});
+    if (i === this.cur) { const was = this.playing; this.stop(); this.buf = null; this.bufId = null; this.offset = 0; this.cur = Math.min(this.cur, this.tracks.length - 1); if (was && this.tracks.length) this.play(this.cur); }
+    else if (i < this.cur) this.cur--;
+    this.cur = Math.max(0, this.cur); this.saveOrder(); this.onChange();
+  }
+  move(from, to) {
+    if (from === to) return; const cur = this.track, [t] = this.tracks.splice(from, 1); this.tracks.splice(to, 0, t);
+    this.cur = Math.max(0, this.tracks.indexOf(cur)); this.next = null; this.saveOrder(); this.onChange();
+  }
+  /* ---------- playing ---------- */
+  async decode(t) { return this.a.ctx.decodeAudioData(await t.blob.arrayBuffer()); }
+  // play song i (from the top; the same song resumes where it stopped)
+  async play(i = this.cur) {
+    if (!this.tracks.length) return;
+    i = ((i % this.tracks.length) + this.tracks.length) % this.tracks.length;
+    const t = this.tracks[i], same = i === this.cur && this.bufId === t.id;
+    this.stop(); this.cur = i; if (!same) this.offset = 0;
+    const want = (this.want = t.id);
+    if (this.bufId !== t.id) {
+      this.buf = this.next?.id === t.id ? this.next.buf : await this.decode(t).catch(() => null); this.bufId = t.id;
+      if (this.want !== want) return; // something else was asked for meanwhile
+      if (!this.buf) { this.onChange(); return this.skip(1); }
+    }
+    const ctx = this.a.ctx, now = ctx.currentTime;
+    const n = this.node = ctx.createBufferSource(), g = this.g = ctx.createGain(); n.buffer = this.buf;
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(t.level, now + 0.05); n.connect(g); g.connect(this.a.stereo.input);
+    const at = Math.min(this.offset, this.buf.duration - 0.05); n.start(now, at); this.startedAt = now - at;
+    n.onended = () => { g.disconnect(); if (this.node === n) { this.node = null; this.offset = 0; this.play(this.cur + 1); } }; // the song ended: the next one
+    this.onChange();
+    // decode the next song ahead, so the change is quick
+    const nx = this.tracks[(i + 1) % this.tracks.length]; this.next = null;
+    if (nx && nx.id !== t.id) this.decode(nx).then((buf) => { if (this.tracks[(this.cur + 1) % this.tracks.length]?.id === nx.id) this.next = { id: nx.id, buf }; }).catch(() => {});
+  }
+  skip(d) { this.offset = 0; return this.play(this.cur + d); }
   stop() {
+    this.want = null;
     if (!this.node) return; const t = this.a.ctx.currentTime, n = this.node, g = this.g;
-    this.offset = (t - this.startedAt) % this.buf.duration;
-    g.gain.setTargetAtTime(0, t, 0.015); n.stop(t + 0.1); n.onended = () => g.disconnect(); this.node = this.g = null;
+    this.node = this.g = null; this.offset = Math.max(0, t - this.startedAt);
+    g.gain.setTargetAtTime(0, t, 0.015); n.stop(t + 0.1); this.onChange();
   }
 }
 

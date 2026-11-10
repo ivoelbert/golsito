@@ -434,3 +434,29 @@ body.shopping #hud > :not(.tr) { visibility: hidden; }
 .space-title small { display: block; font-family: var(--f-hud); font-size: 2.6vh; letter-spacing: .2em; color: #ffe9a8; text-shadow: 0 .3vh 0 #000; margin-top: 1vh; }
 .card.intro2 { max-width: 640px; } .card.intro2 .kick { font-family: var(--f-hud); letter-spacing: .2em; color: var(--muted); font-size: 13px; text-transform: uppercase; }
 .card.intro2 .logo.end { font-size: 64px; margin: 4px 0 10px; } .lime { color: var(--lime); }
+
+/* ---------- the custom radio (SRC) ---------- */
+.radioscreen { display: grid; place-items: center; padding: 16px; background: rgba(10, 5, 20, .6); pointer-events: auto; }
+.cradio { width: min(680px, 94vw); display: grid; gap: 12px; }
+.cradio header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.cradio .sh-name { font-family: var(--f-neon); font-size: 44px; line-height: .9; color: #fff; text-shadow: 0 0 8px var(--pink), 0 0 22px var(--pink), 3px 4px 0 #000; transform: rotate(-2deg); }
+.cradio .sh-tag { font-family: var(--f-hud); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--pink); margin-top: 6px; }
+.cr-now { font-size: 13px; color: var(--muted); text-align: right; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-now em { font-style: normal; font-family: var(--f-hud); font-size: 11px; letter-spacing: .1em; padding: 2px 6px; border-radius: 3px; background: var(--pink); color: #1a0010; margin-right: 6px; }
+.cr-now em.fm { background: var(--cyan); color: #00201f; } .cr-now em.off { background: #3a3448; color: #fff; }
+.cr-list { display: grid; gap: 6px; max-height: min(52vh, 460px); overflow: auto; padding: 2px; user-select: none; -webkit-user-select: none; }
+.cr-row { display: grid; grid-template-columns: 18px 28px minmax(0, 1fr) auto auto 30px; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: rgba(12, 6, 22, .6); cursor: grab; touch-action: none; }
+.cr-row:hover { border-color: var(--pink); background: rgba(40, 16, 50, .7); }
+.cr-row.on { border-color: var(--pink); box-shadow: 0 0 14px -4px var(--pink); background: rgba(60, 14, 50, .7); }
+.cr-row.dragging { cursor: grabbing; opacity: .85; box-shadow: 0 8px 24px #000a, 0 0 0 2px var(--pink); position: relative; z-index: 2; }
+.cr-grip { color: var(--muted); font-size: 12px; letter-spacing: -2px; } .cr-n { font-family: var(--f-hud); color: var(--muted); text-align: center; } .cr-row.on .cr-n { color: var(--pink); }
+.cr-name { font-family: var(--f-hud); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-bpm, .cr-len { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.cr-x { padding: 2px 0; font-size: 16px; line-height: 1; background: none; border-color: transparent; color: var(--muted); }
+.cr-x:hover { color: var(--pink); border-color: var(--pink); }
+.cr-empty { padding: 30px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.cr-empty b { display: block; font-family: var(--f-hud); font-weight: 400; font-size: 18px; color: var(--text); margin-bottom: 4px; }
+.cr-note { margin: 0; font-size: 12px; color: var(--amber); } .cr-note:empty { display: none; }
+.cradio footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .cr-sp { flex: 1; }
+.cradio footer small { font-family: var(--f-body); font-size: 11px; opacity: .7; margin-left: 4px; }

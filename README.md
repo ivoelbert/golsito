@@ -51,7 +51,7 @@ Your profile (name, plate, car, volume, difficulty, cash, build, the crowds you'
 | Space + tap W (stopped) | Cortes: the clutch is in, so W just revs the engine. Every lift-off from high revs bangs and spits a flame; hold W and it bounces off the limiter. A crowd that just paid you dares you to do 5 for a tip |
 | Q / E | Radio preset (previous / next) |
 | Mouse | The stereo under the car: grab the volume knob and turn it like a real one (clockwise = louder), or scroll, EQ, LOUD, SRC, ⏏, TRUNK, presets 1–6 |
-| SRC / ⏏ / drop a file | Play your own song: SRC switches radio ⇄ your song (asks for a file when none is loaded), or drop an audio file on the window. ⏏ ejects it: if it was playing you're left with no source (silence) until SRC (pick another) or a preset / Q / E (radio). It loops through the same wrecked stereo; its level is matched to the radio and its tempo estimated so the crowds dance on time. Not saved: pick it again after a reload. |
+| SRC / ⏏ / drop files | **Custom radio**: SRC opens its window. Add MP3s (or drop them on the game), drag a row to reorder, × removes one, click a song to play it. They play in order and start over at the end; ⏮ ⏭ and Q / E skip songs, a preset (or the window's FM radio button) brings the FM back. ⏏ just stops the music (silence); your list stays. The list is saved in the browser (IndexedDB), so it's still there after a reload |
 | T | Open / close the trunk (parked; driving off slams it shut). Doubles the trunk's power |
 | Enter | Go into a shop (stop on its glowing pad) |
 | H | Horn |

@@ -29,6 +29,7 @@ import { makeFinale } from './game/finale.js';
 import { fmtW, money } from './game/loud.js';
 import { openShop } from './ui/shop.js';
 import { openMapView } from './ui/mapview.js';
+import { openRadio } from './ui/radio.js';
 import { START_CASH2, cleanHyd, canBuy2, buy2, MILESTONES2, isMaxed2, flow as flow2, batteries, hopInches, PARTS2 } from './game/hydro.js';
 import { makeArc2 } from './game/arc2.js';
 import { drawWall } from './ui/trunk.js';
@@ -174,6 +175,8 @@ async function boot() {
 
   const setScreen = (s) => { if (screen) screen.destroy(); screen = s; };
   const setModal = (m) => { if (modal) modal.destroy(); modal = m; };
+  // SRC on the stereo: the custom radio's window (your songs)
+  stereo.onSrc = () => { if (state !== 'drive' || modal) return; arc2?.cancelShow(); audio.horn(false); setModal(openRadio({ stereo, onClose: () => { setModal(null); Input.consume('Escape'); } })); };
   const applyCar = () => {
     for (const s of [player, garage.car]) { s.setModel(cfg.model); s.setPaint(cfg.paint); s.setGlow(cfg.glow); }
     vehicle.setModel(cfg.model, CARS.SPECS[cfg.model].wb); vehicle.sync(0);
